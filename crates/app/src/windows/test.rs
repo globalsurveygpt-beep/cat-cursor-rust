@@ -1,0 +1,249 @@
+//! Tries the cat on a real Windows, with real input. Run it with `--self-test <folder for pictures>` and keep the
+//! hands off the mouse meanwhile.
+
+use std::collections::HashSet;
+use std::path::Path;
+use std::process::ExitCode;
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
+
+use cat_core::follower::MouseSample;
+use cat_core::maths::P2;
+use cat_core::pose::Act;
+use windows::Win32::Foundation::{POINT, RECT};
+use windows::Win32::Graphics::Gdi::{BitBlt, CAPTUREBLT, GetDC, ReleaseDC, SRCCOPY};
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetClassNameW, GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN, WindowFromPoint,
+};
+
+use super::desk::{self, Hearing, Reach};
+use super::dib::{Dib, swap};
+use super::overlay::{Overlay, Test};
+use super::pointer::{self, fingerprint};
+use crate::model::Model;
+
+struct Log {
+    text: String,
+    ok: bool,
+}
+impl Log {
+    fn check(&mut self, what: &str, ok: bool, more: impl std::fmt::Display) {
+        let line = format!("{} {what} {more}\n", if ok { "ok  " } else { "FAIL" });
+        print!("{line}");
+        self.text += &line;
+        self.ok &= ok;
+    }
+}
+
+fn wait(ms: u64) {
+    std::thread::sleep(Duration::from_millis(ms));
+}
+/// Looks for up to three seconds.
+fn soon(f: impl Fn() -> bool) -> bool {
+    let end = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < end {
+        if f() {
+            return true;
+        }
+        wait(30);
+    }
+    false
+}
+
+fn send(kind: INPUT) {
+    // SAFETY: the size of the struct is right.
+    unsafe { SendInput(&[kind], size_of::<INPUT>() as i32) };
+}
+fn mouse(dx: i32, dy: i32, data: i32, flags: MOUSE_EVENT_FLAGS) {
+    let mi = MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, ..Default::default() };
+    send(INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } });
+}
+/// Presses Shift, which does nothing by itself.
+fn key() {
+    for how in [KEYBD_EVENT_FLAGS(0), KEYEVENTF_KEYUP] {
+        let ki = KEYBDINPUT { wVk: VK_SHIFT, dwFlags: how, ..Default::default() };
+        send(INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } });
+    }
+}
+
+/// Takes a picture of a part of the screen.
+fn shot(file: &Path, r: RECT) {
+    let (w, h) = (r.right - r.left, r.bottom - r.top);
+    let Ok(mut d) = Dib::new(w, h) else { return };
+    // SAFETY: the screen is given back after the copy.
+    unsafe {
+        let screen = GetDC(None);
+        _ = BitBlt(d.dc, 0, 0, w, h, Some(screen), r.left, r.top, SRCCOPY | CAPTUREBLT);
+        ReleaseDC(None, screen);
+    }
+    let mut p = cat_art::canvas::blank(w as u32, h as u32);
+    p.data_mut().copy_from_slice(d.pixels());
+    swap(p.data_mut());
+    p.data_mut().iter_mut().skip(3).step_by(4).for_each(|a| *a = 255);
+    _ = p.save_png(file);
+}
+fn around(p: POINT, r: i32) -> RECT {
+    RECT { left: p.x - r, top: p.y - r, right: p.x + r, bottom: p.y + r }
+}
+
+type Seen = Arc<Mutex<(HashSet<Act>, u32, P2)>>;
+fn watcher(seen: &Seen) -> super::overlay::Watch {
+    let seen = seen.clone();
+    Box::new(move |_, f| {
+        if let Ok(mut s) = seen.lock() {
+            s.0.insert(f.anim.act);
+            (s.1, s.2) = (s.1 + 1, f.pos);
+        }
+    })
+}
+
+pub fn run(folder: &Path) -> ExitCode {
+    _ = std::fs::create_dir_all(folder);
+    let mut log = Log { text: String::new(), ok: true };
+    let mut m = Model::load(&crate::model::folder(), Vec::new());
+    m.set.sounds = false;
+    m.select("marmalade");
+    scripted(&mut log, folder, &m);
+    m.select("voltpaw");
+    real(&mut log, folder, &mut m);
+    login(&mut log);
+    pointer::restore(true);
+    _ = std::fs::write(folder.join("screen.txt"), &log.text);
+    if log.ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
+
+/// A made-up mouse, so that every move is seen.
+fn scripted(log: &mut Log, folder: &Path, m: &Model) {
+    // SAFETY: plain questions.
+    let (w, h) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+    let s = desk::scale(POINT { x: w / 2, y: h / 2 });
+    let (cx, cy) = (f64::from(w) / 2.0 / s, -f64::from(h) / 2.0 / s);
+    let (seen, (end, over)) = (Seen::default(), mpsc::channel());
+    let acts = seen.clone();
+    let script = move |t: f64| {
+        let mut m = MouseSample::at(cx, cy);
+        let had = |a: Act| acts.lock().is_ok_and(|s| s.0.contains(&a));
+        match t {
+            ..1.5 => m.p = P2::new(cx + 300.0 * (t * 3.0).cos(), cy + 160.0 * (t * 3.0).sin()),
+            ..3.0 => m.left_clicks = u32::from(t > 2.2 && !had(Act::LeftPaw)),
+            ..4.0 => m.scroll = 5.0,
+            ..5.5 => m.volume = (t > 4.4 && !had(Act::Meow)).then_some(0.8),
+            ..7.0 => m.p = P2::new(cx + 160.0 * (t * 25.0).sin(), cy),
+            ..10.0 => {}
+            _ => return None,
+        }
+        Some(m)
+    };
+    let test = Test { script: Some(Box::new(script)), watch: Some(watcher(&seen)), ..Test::default() };
+    let began = Instant::now();
+    let cat = Overlay::start(m.wish(), test, move || _ = end.send(()));
+    let middle = POINT { x: w / 2, y: h / 2 };
+    for (ms, name) in [(700, "run"), (1800, "tap"), (1100, "roll"), (1200, "talk"), (3000, "dizzy")] {
+        wait(ms);
+        shot(&folder.join(format!("screen-{name}.png")), around(middle, 420));
+    }
+    let ended = over.recv_timeout(Duration::from_secs(20)).is_ok();
+    let (secs, done) = (began.elapsed().as_secs_f64(), cat.stop());
+    let (acts, frames, _) = seen.lock().map(|s| s.clone()).unwrap_or_default();
+    log.check(
+        "the cat runs on screen",
+        ended && done.is_ok() && frames > 50,
+        format!("{frames} frames in {secs:.1} s {done:?}"),
+    );
+    for a in [Act::Run, Act::LeftPaw, Act::Roll, Act::Meow, Act::Fall] {
+        log.check(&format!("shows {}", a.name()), acts.contains(&a), "");
+    }
+}
+
+/// Real input, sent through Windows itself.
+fn real(log: &mut Log, folder: &Path, m: &mut Model) {
+    // SAFETY: a plain question.
+    let w = unsafe { GetSystemMetrics(SM_CXSCREEN) };
+    let arrow = fingerprint();
+    let (seen, hearing) = (Seen::default(), Arc::new(Mutex::new(Hearing::All)));
+    let says = hearing.clone();
+    let test = Test {
+        watch: Some(watcher(&seen)),
+        hearing: Some(Box::new(move || says.lock().map_or(Hearing::All, |h| *h))),
+        ..Test::default()
+    };
+    let cat = Overlay::start(m.wish(), test, || {});
+    let saw = |a: Act| seen.lock().is_ok_and(|s| s.0.contains(&a));
+    let now = |h: Hearing| *hearing.lock().expect("nobody panics while holding it") = h;
+    wait(1500);
+    let dot = fingerprint();
+    log.check("the arrow turns into a dot", dot != arrow, "");
+
+    for i in 0..40 {
+        mouse((0.3 * 65535.0) as i32 + i * 655, 32768, 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE);
+        wait(15);
+        if i == 30 {
+            shot(&folder.join("live-hero.png"), around(desk::pointer().unwrap_or_default(), 300));
+        }
+    }
+    wait(900);
+    let at = desk::pointer().unwrap_or_default();
+    log.check("a made-up mouse moves the pointer", (f64::from(at.x) - 0.69 * f64::from(w)).abs() < 12.0, at.x);
+    log.check("follows the real pointer", saw(Act::Run) || saw(Act::Walk), "");
+    let (s, p) = (desk::scale(at), seen.lock().map(|s| s.2).unwrap_or_default());
+    let far = p.distance(P2::new(f64::from(at.x) / s, -f64::from(at.y) / s));
+    log.check("stands at the real pointer", far < 45.0, format!("{far:.0} points away"));
+    shot(&folder.join("live.png"), around(at, 300));
+    let mut name = [0u16; 64];
+    // SAFETY: there is room for 64 letters.
+    let n = unsafe { GetClassNameW(WindowFromPoint(at), &mut name) } as usize;
+    let under = String::from_utf16_lossy(&name[..n]);
+    log.check("clicks go through the cat", !under.starts_with("CatCursor"), under);
+
+    mouse(0, 0, 0, MOUSEEVENTF_RIGHTDOWN);
+    mouse(0, 0, 0, MOUSEEVENTF_RIGHTUP);
+    wait(600);
+    log.check("hears a right click", saw(Act::RightPaw), "");
+    for _ in 0..6 {
+        mouse(0, 0, -120, MOUSEEVENTF_WHEEL);
+        wait(60);
+    }
+    wait(300);
+    log.check("hears scrolling", saw(Act::Roll), "");
+    cat.yarn();
+    wait(500);
+    log.check("throws the yarn", cat.has_yarn(), "");
+    shot(&folder.join("yarn.png"), around(at, 420));
+    cat.yarn();
+    wait(300);
+    log.check("puts the yarn away", !cat.has_yarn(), "");
+
+    m.set.hide_pointer = false;
+    cat.wish(m.wish());
+    wait(500);
+    log.check("shows the arrow when asked", fingerprint() == arrow, "");
+    m.set.hide_pointer = true;
+    cat.wish(m.wish());
+    wait(500);
+    // Typing hides everything, but clicks in an administrator program must not be mistaken for typing.
+    let reach = Reach::new().now();
+    log.check("asks Windows what it may hear", reach == Hearing::All, format!("{reach:?}"));
+    key();
+    log.check("typing hides the dot", soon(|| fingerprint() != dot && fingerprint() != arrow), "");
+    now(Hearing::Administrator);
+    log.check("the dot is back in an administrator program", soon(|| fingerprint() == dot), "");
+    key();
+    wait(700);
+    log.check("and stays there", fingerprint() == dot, "");
+    now(Hearing::Elsewhere);
+    log.check("the permission screen gets the normal arrow", soon(|| fingerprint() == arrow), "");
+    now(Hearing::All);
+    log.check("and the dot returns after it", soon(|| fingerprint() == dot), "");
+    let done = cat.stop();
+    log.check("gives the arrow back", fingerprint() == arrow, "");
+    log.check("no errors", done.is_ok(), format!("{done:?}"));
+}
+
+fn login(log: &mut Log) {
+    let was = super::at_login();
+    let on = super::set_at_login(true).is_ok() && super::at_login();
+    let off = super::set_at_login(false).is_ok() && !super::at_login();
+    log.check("starts with Windows when asked", on && off, format!("{on} {off}"));
+    _ = super::set_at_login(was);
+}

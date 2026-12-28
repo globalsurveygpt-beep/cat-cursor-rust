@@ -31,14 +31,7 @@ impl Quad<'_> {
     fn new(s: &Spark) -> Quad<'_> {
         let (dx, dy) = (s.ab.z - s.ab.x, s.ab.w - s.ab.y);
         let long = dx.hypot(dy);
-        let r = s.shape.x.max(s.shape.y);
-        let pad = if s.shape.z == 0.0 { r * 4.0 + 3.0 } else { r * 1.5 + 2.0 };
-        Quad { s, dir: if long > 0.001 { (dx / long, dy / long) } else { (1.0, 0.0) }, long, pad }
-    }
-    /// Left, bottom, right and top.
-    fn bounds(&self) -> [f32; 4] {
-        let (a, out) = (self.s.ab, self.pad * (self.dir.0.abs() + self.dir.1.abs()));
-        [a.x.min(a.z) - out, a.y.min(a.w) - out, a.x.max(a.z) + out, a.y.max(a.w) + out]
+        Quad { s, dir: if long > 0.001 { (dx / long, dy / long) } else { (1.0, 0.0) }, long, pad: s.pad() }
     }
     fn at(&self, x: f32, y: f32, aa: f32) -> Option<[f32; 4]> {
         let (px, py) = (x - self.s.ab.x, y - self.s.ab.y);
@@ -117,7 +110,7 @@ fn shade(s: &Spark, px: f32, py: f32, aa: f32) -> [f32; 4] {
 pub fn draw(to: &mut PixmapMut<'_>, sparks: &[Spark], scale: f32, ox: f32, oy: f32) {
     const ROWS: usize = 16;
     let (w, h) = (to.width() as usize, to.height() as usize);
-    let quads: Vec<_> = sparks.iter().map(|s| (Quad::new(s), Quad::new(s).bounds())).collect();
+    let quads: Vec<_> = sparks.iter().map(|s| (Quad::new(s), s.bounds())).collect();
     let aa = std::f32::consts::SQRT_2 / scale * 0.7;
     each_strip(to.data_mut(), w * 4 * ROWS, if sparks.is_empty() { 0 } else { w * h }, |i, rows| {
         for (q, b) in &quads {

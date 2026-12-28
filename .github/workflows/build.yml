@@ -38,13 +38,36 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           New-Item dist -ItemType Directory -Force | Out-Null
           Copy-Item target/release/cat-cursor.exe "dist/Cat Cursor.exe"
-          & "dist/Cat Cursor.exe" --version
+          & "dist/Cat Cursor.exe" --version | Out-String
           exit $LASTEXITCODE
+      - name: Try it with real input
+        shell: pwsh
+        env: { CATCURSOR_DIR: '${{ github.workspace }}/settings' }
+        run: |
+          $p = Start-Process "dist/Cat Cursor.exe" -ArgumentList '--self-test', "`"$env:CATCURSOR_SHOTS`"" -PassThru; $null = $p.Handle
+          if (!$p.WaitForExit(120000)) { "It hung"; $p.Kill() }
+          Get-Content "$env:CATCURSOR_SHOTS/screen.txt"; Get-ChildItem settings -Filter errors.txt -Recurse | Get-Content
+          if ($p.ExitCode) { exit 1 }
+      - name: Start it for real, then kill it
+        shell: pwsh
+        env: { CATCURSOR_DIR: '${{ github.workspace }}/settings' }
+        run: |
+          function Copies { @(Get-Process 'Cat Cursor' -ErrorAction SilentlyContinue) }
+          $e = (Resolve-Path "dist/Cat Cursor.exe").Path; $p = Start-Process $e -PassThru; Start-Sleep 6
+          if ($p.HasExited) { "It closed by itself"; exit 1 }
+          Copies | ForEach-Object { "{0}: memory {1:N1} MB, processor {2:N2} s in 6 s" -f $_.Id, ($_.PrivateMemorySize64 / 1MB), $_.TotalProcessorTime.TotalSeconds }
+          Start-Process $e -Wait; Start-Sleep 1; "copies after opening it twice: " + (Copies).Count
+          $p.Kill(); Start-Sleep 2; $left = (Copies).Count; "copies after it was killed: $left"
+          if ($left) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: Cat-Cursor-Windows
           path: dist/Cat Cursor.exe
           if-no-files-found: error
+      - name: Show the pictures
+        if: always()
+        shell: bash
+        run: python packaging/show.py shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -69,6 +92,10 @@ jobs:
           name: Cat-Cursor-Mac
           path: dist/Cat-Cursor.zip
           if-no-files-found: error
+      - name: Show the pictures
+        if: always()
+        shell: bash
+        run: python3 packaging/show.py shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:

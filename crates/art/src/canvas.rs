@@ -229,6 +229,9 @@ impl<'a> Canvas<'a> {
     }
 }
 
+/// Fills a picture with this to empty it.
+pub const NOTHING: tiny_skia::Color = tiny_skia::Color::TRANSPARENT;
+
 /// An empty picture, never smaller than one pixel.
 pub fn blank(w: u32, h: u32) -> Pixmap {
     Pixmap::new(w.clamp(1, 16_384), h.clamp(1, 16_384)).expect("the size is in range")

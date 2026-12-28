@@ -31,6 +31,19 @@ pub struct Spark {
     pub shape: V4,
 }
 
+impl Spark {
+    /// How far its light reaches around it.
+    pub fn pad(&self) -> f32 {
+        let r = self.shape.x.max(self.shape.y);
+        if self.shape.z == 0.0 { r * 4.0 + 3.0 } else { r * 1.5 + 2.0 }
+    }
+    /// Left, bottom, right and top of everything it lights up.
+    pub fn bounds(&self) -> [f32; 4] {
+        let (a, out) = (self.ab, self.pad() * std::f32::consts::SQRT_2);
+        [a.x.min(a.z) - out, a.y.min(a.w) - out, a.x.max(a.z) + out, a.y.max(a.w) + out]
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Bit {
     p: P2,
