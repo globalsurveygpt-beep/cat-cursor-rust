@@ -311,6 +311,7 @@ mod tests {
     fn languages_and_pictures_are_taken_in() {
         let folder = fresh("languages");
         let mut m = Model::load(&folder, vec!["en".into()]);
+        let ours = m.lang.all().len();
         let file = folder.join("mine.json");
         fs::write(&file, "nothing").unwrap();
         assert!(m.add_language(&file).unwrap().contains("JSON"));
@@ -323,11 +324,11 @@ mod tests {
         assert!(m.news() && !m.news());
 
         let again = |m: &Model| Model::load(&folder, m.wanted.clone()).lang.all().len();
-        assert_eq!(again(&m), 6, "it is still there after a restart");
+        assert_eq!(again(&m), ours + 1, "it is still there after a restart");
         m.remove_language().unwrap();
-        assert_eq!((m.lang.now().name.as_str(), again(&m)), ("English", 5));
+        assert_eq!((m.lang.now().name.as_str(), again(&m)), ("English", ours));
         m.remove_language().unwrap();
-        assert_eq!(m.lang.all().len(), 5, "ours always stay");
+        assert_eq!(m.lang.all().len(), ours, "ours always stay");
 
         let picture = folder.join("me.png");
         fs::write(&picture, "not checked here").unwrap();

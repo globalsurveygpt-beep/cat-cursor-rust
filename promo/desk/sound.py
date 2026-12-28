@@ -1,4 +1,4 @@
-"""Sound for the desktop video, made from scratch: sound.py <out folder> writes desk.wav (25 s). Times match main.swift. Needs numpy."""
+"""Sound for the desktop video, made from scratch: sound.py <out folder> writes desk.wav (25 s). Times match src/desk.rs. Needs numpy."""
 import sys, os
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../sound.py")).read()
 head, rest = src.split("groove(0.0, 13.75)")                     # the instruments, not the other video's score

@@ -582,7 +582,9 @@ mod tests {
 
     #[test]
     fn every_hero_leaves_a_trail_that_goes_away() {
-        for s in builtins().into_iter().filter(|s| s.hero != Power::None) {
+        let heroes: Vec<_> = builtins().into_iter().filter(|s| s.hero != Power::None).collect();
+        assert_eq!(heroes.len(), 6);
+        for s in heroes {
             let mut p = Powers::new(1);
             let mut h = HeroFrame {
                 power: s.hero,
@@ -603,6 +605,19 @@ mod tests {
             for _ in 0..150 {
                 p.step(1.0 / 60.0, &s, &h);
             }
+            assert!(p.is_empty(), "{}", s.id);
+
+            // A click shows something too, and without a power nothing ever does.
+            (h.quiet, h.act, h.cue) = (false, Act::LeftPaw, Some(Act::LeftPaw));
+            p.step(1.0 / 60.0, &s, &h);
+            h.cue = None;
+            let most = (0..24).map(|_| {
+                p.step(1.0 / 60.0, &s, &h);
+                p.sparks(&s, h.k).len()
+            });
+            assert!(most.max() > Some(3), "{}", s.id);
+            h.power = Power::None;
+            p.step(1.0 / 60.0, &s, &h);
             assert!(p.is_empty(), "{}", s.id);
         }
     }

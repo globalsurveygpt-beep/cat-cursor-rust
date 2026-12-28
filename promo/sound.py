@@ -1,6 +1,6 @@
 """Makes the promo's soundtrack from scratch: sound.py <out folder> writes music.wav, effects.wav and mix.wav (36 s).
 sound.py app <out folder> writes the short sounds the app plays.
-Times match the storyboard in main.swift. Needs numpy."""
+Times match the storyboard in src/video.rs. Needs numpy."""
 import sys, wave
 import numpy as np
 

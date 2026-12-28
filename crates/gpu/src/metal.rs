@@ -46,6 +46,10 @@ enum At {
 }
 
 impl Gpu {
+    /// Every Mac has a graphics card.
+    pub const fn is_slow(&self) -> bool {
+        false
+    }
     pub fn new() -> Result<Self, String> {
         let device = MTLCreateSystemDefaultDevice().ok_or("Metal is not available on this Mac")?;
         let queue = device.newCommandQueue().ok_or("no command queue")?;

@@ -2,8 +2,8 @@
 
 use cat_core::style::rgb;
 use tiny_skia::{
-    Color, FillRule, FilterQuality, LineCap, LineJoin, Mask, Paint, PathBuilder, Pixmap, PixmapMut, PixmapPaint,
-    PixmapRef, Rect, Shader, Stroke, StrokeDash, Transform,
+    BlendMode, Color, FillRule, FilterQuality, LineCap, LineJoin, Mask, Paint, PathBuilder, Pixmap, PixmapMut,
+    PixmapPaint, PixmapRef, Rect, Shader, Stroke, StrokeDash, Transform,
 };
 
 /// A colour with its strength, from 0 to 1.
@@ -196,6 +196,32 @@ impl<'a> Canvas<'a> {
             self.to.fill_path(p, &paint, FillRule::Winding, self.at, self.clip.as_ref());
         }
     }
+    /// With any paint: many colours, or another way to mix with what is below. It knows nothing of `fade`.
+    pub fn fill_with(&mut self, shape: &Shape, shader: Shader<'_>, blend_mode: BlendMode) {
+        if let Some(p) = &shape.0 {
+            let paint = Paint { shader, blend_mode, anti_alias: true, ..Paint::default() };
+            self.to.fill_path(p, &paint, FillRule::Winding, self.at, self.clip.as_ref());
+        }
+    }
+    /// Draws on a sheet of its own, and then puts that down as one picture.
+    pub fn layer(&mut self, k: f32, draw: impl FnOnce(&mut Canvas<'_>)) {
+        let mut sheet = blank(self.to.width(), self.to.height());
+        draw(&mut Canvas { to: sheet.as_mut(), at: self.at, clip: self.clip.clone(), alpha: 1.0 });
+        self.sheet(sheet.as_ref(), k);
+    }
+    /// The same with a soft shadow below: how far it reaches, how far it falls, and its colour.
+    pub fn shadowed(&mut self, reach: f32, fall: f32, ink: Ink, draw: impl FnOnce(&mut Canvas<'_>)) {
+        let (mut sheet, k) = (blank(self.to.width(), self.to.height()), self.density());
+        // The clip only counts for what comes out in the end.
+        draw(&mut Canvas { to: sheet.as_mut(), at: self.at, clip: None, alpha: 1.0 });
+        let shadow = shadow(sheet.as_ref(), reach * k / 2.0, (fall * k).round() as usize, ink);
+        self.sheet(shadow.as_ref(), 1.0);
+        self.sheet(sheet.as_ref(), 1.0);
+    }
+    fn sheet(&mut self, p: PixmapRef<'_>, k: f32) {
+        let paint = PixmapPaint { opacity: self.alpha * k.clamp(0.0, 1.0), ..PixmapPaint::default() };
+        self.to.draw_pixmap(0, 0, p, &paint, Transform::identity(), self.clip.as_ref());
+    }
     /// A line with round ends and corners.
     pub fn line(&mut self, shape: &Shape, ink: Ink, width: f32) {
         self.stroke(shape, ink, width, LineCap::Round, None);
@@ -235,6 +261,43 @@ pub const NOTHING: tiny_skia::Color = tiny_skia::Color::TRANSPARENT;
 /// An empty picture, never smaller than one pixel.
 pub fn blank(w: u32, h: u32) -> Pixmap {
     Pixmap::new(w.clamp(1, 16_384), h.clamp(1, 16_384)).expect("the size is in range")
+}
+
+/// Everything in the picture in one colour, blurred, and `fall` pixels lower.
+fn shadow(p: PixmapRef<'_>, sigma: f32, fall: usize, ink: Ink) -> Pixmap {
+    let (w, h) = (p.width() as usize, p.height() as usize);
+    let mut strong: Vec<f32> = p.pixels().iter().map(|c| f32::from(c.alpha())).collect();
+    // Three means in a row are almost a bell curve.
+    let r = ((sigma * sigma * 4.0 + 1.0).sqrt() / 2.0).round() as usize;
+    if r > 0 {
+        let mut turned = vec![0.0; w * h];
+        for (w, h) in [(w, h), (h, w)] {
+            for (y, line) in strong.chunks_exact_mut(w).enumerate() {
+                (0..3).for_each(|_| blur(line, r));
+                line.iter().enumerate().for_each(|(x, v)| turned[x * h + y] = *v);
+            }
+            std::mem::swap(&mut strong, &mut turned);
+        }
+    }
+    let (mut out, start) = (blank(p.width(), p.height()), fall.min(h) * w);
+    for (to, a) in out.pixels_mut()[start..].iter_mut().zip(strong) {
+        let a = (a / 255.0 * ink.a).clamp(0.0, 1.0);
+        let c = ink.color(a / ink.a.max(1e-6));
+        *to = c.premultiply().to_color_u8();
+    }
+    out
+}
+/// Every value becomes the mean of those up to `r` places away.
+fn blur(line: &mut [f32], r: usize) {
+    let old = line.to_vec();
+    let mut sum: f32 = old.iter().take(r).sum();
+    for (i, to) in line.iter_mut().enumerate() {
+        sum += old.get(i + r).copied().unwrap_or(0.0);
+        if i > r {
+            sum -= old[i - r - 1];
+        }
+        *to = sum / (2 * r + 1) as f32;
+    }
 }
 
 /// Makes a picture smaller without losing detail: every new pixel is the mean of the old ones it covers.
@@ -284,6 +347,17 @@ mod tests {
         Canvas::world(p.as_mut(), 2.0, 1.0, 0.0).fill(&Shape::rounded(1.0, 0.0, 2.0, 1.0, 0.0), Ink::BLACK);
         let filled: Vec<_> = (0..200).filter(|i| p.pixels()[*i].alpha() > 0).collect();
         assert_eq!(filled, [160, 161, 162, 163, 180, 181, 182, 183], "two units from the bottom left corner");
+    }
+
+    #[test]
+    fn shadows_are_soft_and_lower() {
+        let mut p = blank(60, 60);
+        let square = Shape::rounded(20.0, 20.0, 20.0, 20.0, 0.0);
+        Canvas::new(p.as_mut()).shadowed(8.0, 10.0, Ink::BLACK, |c| c.fill(&square, Ink::WHITE));
+        let at = |x: u32, y: u32| p.pixel(x, y).map_or(0, |c| c.alpha());
+        assert_eq!((at(30, 30), at(30, 45), at(30, 5)), (255, 255, 0));
+        assert!((100..160).contains(&at(30, 50)), "half as strong at its edge, but {}", at(30, 50));
+        assert_eq!(at(20, 45), at(39, 45), "the same on both sides");
     }
 
     #[test]

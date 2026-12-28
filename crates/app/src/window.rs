@@ -38,7 +38,9 @@ impl From<accesskit_winit::Event> for Wake {
     }
 }
 
-/// How long a window that isn't used waits between two pictures.
+/// The shortest time between two pictures: while the window is used, and otherwise. The first one halves the work on
+/// screens that show 120 or more pictures a second.
+const LIVELY: Duration = Duration::from_millis(9);
 const CALM: Duration = Duration::from_millis(33);
 
 /// Everything that is lost together with the graphics card.
@@ -142,17 +144,14 @@ impl App {
         if self.covered || p.window.is_minimized() == Some(true) {
             return on.set_control_flow(ControlFlow::Wait);
         }
+        let began = Instant::now();
         match p.paint(on, &mut self.studio, &mut self.model) {
             Ok(wait) => {
                 self.lost = 0;
-                if self.focused && wait.is_zero() {
-                    p.window.request_redraw();
-                    on.set_control_flow(ControlFlow::Wait);
-                } else {
-                    let wait = wait.max(if self.focused { Duration::ZERO } else { CALM });
-                    let next = Instant::now().checked_add(wait);
-                    on.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
-                }
+                // Without a graphics card every picture is hard work.
+                let least = if self.focused && !p.gpu.is_slow() { LIVELY } else { CALM };
+                let next = began.checked_add(wait.max(least));
+                on.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
             }
             Err(why) => self.recover(on, &why),
         }

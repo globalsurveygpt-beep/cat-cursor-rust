@@ -89,7 +89,7 @@ pub fn play() -> Pixmap {
         for k in 0..18 {
             (0..21).for_each(|_| a.step(1.0 / 60.0));
             let mut p = blank(W, H);
-            live(&mut p, &a, &b[s], W as f32 / 240.0, (0.0, 0.0), &Extras::default());
+            live(&mut p.as_mut(), &a, &b[s], W as f32 / 240.0, (0.0, 0.0), &Extras::default());
             put(&mut out, &p, k % 9, n * 2 + k / 9);
         }
     }
@@ -120,7 +120,7 @@ pub fn heroes() -> Pixmap {
             Canvas::new(cell.as_mut()).fill(&Shape::rounded(0.0, 0.0, 520.0, h, 0.0), ground);
             spark::draw(&mut cell.as_mut(), &p.sparks(s, k), 1.0, 0.0, 0.0);
             let at = (120.0 - f.pos.x as f32 / k as f32, 58.0 - f.pos.y as f32 / k as f32);
-            live(&mut cell, &f.anim, s, k as f32, at, &Extras::default());
+            live(&mut cell.as_mut(), &f.anim, s, k as f32, at, &Extras::default());
             let mut c = Canvas::new(out.as_mut());
             c.picture(cell.as_ref(), f32::from(col) * 520.0, n as f32 * h, 520.0, h);
         }

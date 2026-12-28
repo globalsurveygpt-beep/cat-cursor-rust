@@ -1,4 +1,4 @@
-"""Sound for the superhero film, made from scratch: sound.py <out folder> writes heroes.wav (20.5 s). Times match main.swift. Needs numpy."""
+"""Sound for the superhero film, made from scratch: sound.py <out folder> writes heroes.wav (20.5 s). Times match src/heroes.rs. Needs numpy."""
 import sys, os
 here = os.path.dirname(os.path.abspath(__file__))
 src = open(os.path.join(here, "../sound.py")).read()

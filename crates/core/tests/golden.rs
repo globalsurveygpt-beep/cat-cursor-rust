@@ -1,5 +1,6 @@
 //! Compares the Rust code with what the old C# and Swift apps computed, number by number.
-//! The numbers come from `tools/golden/make.sh`, which does the same steps in the same order.
+//! The numbers were made by running those apps' own code. It is still in the history, and so is `tools/golden`, which
+//! did the same steps in the same order.
 
 use std::f64::consts::PI;
 

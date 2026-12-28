@@ -8,12 +8,8 @@ use serde_json::Value;
 pub const MAX_FILE: usize = 1_000_000;
 
 const ENGLISH: &str = include_str!("../../../Languages/en.json");
-const SHIPPED: [(&str, &str); 4] = [
-    ("es", include_str!("../../../Languages/es.json")),
-    ("fr", include_str!("../../../Languages/fr.json")),
-    ("ja", include_str!("../../../Languages/ja.json")),
-    ("zh-Hans", include_str!("../../../Languages/zh-Hans.json")),
-];
+/// The names of the other files, and what is in them.
+const SHIPPED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/languages.rs"));
 
 type Texts = HashMap<String, String>;
 
@@ -262,8 +258,9 @@ mod tests {
     fn ships_five_complete_languages() {
         let l = languages();
         let names: Vec<_> = l.all().iter().map(|l| l.name.as_str()).collect();
-        assert_eq!(names, ["English", "Español", "Français", "日本語", "简体中文"]);
-        for l in &l.all()[1..] {
+        assert_eq!(names[0], "English");
+        for id in ["es", "fr", "ja", "zh-Hans"] {
+            let l = l.all().iter().find(|l| l.id == id).expect(id);
             let gone: Vec<_> = languages()
                 .english()
                 .texts
@@ -358,17 +355,18 @@ mod tests {
     #[test]
     fn somebodys_own_language_works() {
         let mut l = languages();
+        let ours = l.all().len();
         let file = r#"{"language":"Nederlands","code":"nl","author":"../../An na","texts":{"tab.style":"Stijl"}}"#;
         let (id, name) = l.add(file).unwrap();
         assert_eq!((id.as_str(), name.as_str()), ("added/nl-Anna.json", "nl-Anna.json"));
         assert_eq!(l.add(file).unwrap().0, id);
-        assert_eq!(l.all().len(), 6, "adding it again replaces it");
+        assert_eq!(l.all().len(), ours + 1, "adding it again replaces it");
         l.choose(&id, &[""]);
         assert_eq!((l.text("tab.style"), l.text("tab.cursor")), ("Stijl", "Cursor"));
         assert_eq!((found(&l, &["nl-BE"]), l.now().done()), (Some(id.clone()), 1));
         l.remove("fr");
         l.remove(&id);
-        assert_eq!((l.all().len(), l.now().id.as_str()), (5, "en"));
+        assert_eq!((l.all().len(), l.now().id.as_str()), (ours, "en"));
     }
 
     #[test]

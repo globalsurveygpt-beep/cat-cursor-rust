@@ -6,7 +6,7 @@ use cat_core::maths::frac;
 use cat_core::pose::{Act, Animator, Pose};
 use cat_core::rig::{CANVAS, RigFrame, Scene, build};
 use cat_core::style::{Animal, Style};
-use tiny_skia::Pixmap;
+use tiny_skia::{Pixmap, PixmapMut};
 
 use crate::canvas::{Canvas, Ink, Shape, blank, shrunk};
 use crate::effects::{self, Extras};
@@ -21,21 +21,21 @@ pub fn rig(a: &Animator, s: &Style) -> RigFrame {
 }
 
 /// Draws a live cat, with all of its extras, over the picture. (ox, oy) is the canvas point at the bottom left corner.
-pub fn live(to: &mut Pixmap, a: &Animator, s: &Style, scale: f32, (ox, oy): (f32, f32), x: &Extras<'_>) {
-    let (f, picture) = (rig(a, s), s.animal == Animal::Picture);
+pub fn live(to: &mut PixmapMut<'_>, a: &Animator, s: &Style, scale: f32, (ox, oy): (f32, f32), x: &Extras<'_>) {
+    let (f, picture, (w, h)) = (rig(a, s), s.animal == Animal::Picture, (to.width(), to.height()));
     let x = Extras { bones: x.bones && !picture, ..*x };
-    let extras = |to: &mut Pixmap| effects::draw(&mut Canvas::world(to.as_mut(), scale, ox, oy), a, &f, s, &x);
+    let c = &mut Canvas::world(PixmapMut::from_bytes(to.data_mut(), w, h).expect("the same size"), scale, ox, oy);
     let behind = effects::behind(a);
     if behind {
-        extras(to);
+        effects::draw(c, a, &f, s, &x);
     }
     if picture {
-        sticker::draw(&mut Canvas::world(to.as_mut(), scale, ox, oy), a, s);
+        sticker::draw(c, a, s);
     } else {
-        cat::draw(&mut to.as_mut(), &f, scale, ox, oy);
+        cat::draw(&mut c.pixels(), &f, scale, ox, oy);
     }
     if !behind {
-        extras(to);
+        effects::draw(c, a, &f, s, &x);
     }
 }
 
