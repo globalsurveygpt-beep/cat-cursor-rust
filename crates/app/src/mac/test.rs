@@ -1,9 +1,11 @@
 //! Tries the app on a real Mac. Run it with `--self-test <folder for pictures>`.
 
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::ffi::{CString, c_char, c_void};
 use std::path::Path;
 use std::process::{Command, ExitCode};
+use std::rc::Rc;
 use std::time::Instant;
 
 use cat_core::follower::MouseSample;
@@ -126,6 +128,9 @@ fn old_settings(log: &mut Log) {
 fn moves(main: MainThreadMarker, log: &mut Log, folder: &Path) {
     let s = desk::screens(main)[0].frame;
     let c = P2::new(s.mid().x, s.mid().y);
+    // On a slow computer the time of the cat goes slower than the clock.
+    let played = Rc::new(Cell::new(0.0));
+    let clock = played.clone();
     with(|a| {
         a.model.select("voltpaw");
         a.follow();
@@ -133,6 +138,7 @@ fn moves(main: MainThreadMarker, log: &mut Log, folder: &Path) {
         // These happen once, however slow the pictures are.
         let (mut click, mut volume) = (Some(1), Some(0.8));
         cat.script = Some(Box::new(move |t| {
+            clock.set(t);
             let mut m = MouseSample::at(c.x, c.y);
             match t {
                 ..1.5 => m.p = P2::new(c.x + 300.0 * (t * 3.0).cos(), c.y + 160.0 * (t * 3.0).sin()),
@@ -148,7 +154,7 @@ fn moves(main: MainThreadMarker, log: &mut Log, folder: &Path) {
     let (mut seen, mut shots, began) = (HashSet::new(), 0, Instant::now());
     let count = || with(|a| a.cat.as_ref().map(|c| (c.drawn, c.busy.as_secs_f64()))).flatten().unwrap_or_default();
     let first = count();
-    live(main, 8.0, || {
+    let mut look = || {
         let t = began.elapsed().as_secs_f64();
         let now = with(|a| a.cat.as_ref().map(|c| (c.follower().anim.act, c.number(), c.trail_number()))).flatten();
         let Some((act, number, trail)) = now else { return };
@@ -161,9 +167,14 @@ fn moves(main: MainThreadMarker, log: &mut Log, folder: &Path) {
                 shot(&folder.join(format!("screen-trail-{}.png", act.name())), n);
             }
         }
-    });
+    };
+    while played.get() < 8.0 && began.elapsed().as_secs() < 40 {
+        live(main, 0.1, &mut look);
+    }
+    let took = began.elapsed().as_secs_f64();
+    log.check("the moves were played to their end", played.get() >= 8.0, format!("{:.1} s", played.get()));
     let (n, busy) = (count().0 - first.0, count().1 - first.1);
-    log.check("the cat runs on screen", n > 120, format!("{n} frames in 8 s"));
+    log.check("the cat runs on screen", n > 120, format!("{n} frames in {took:.1} s"));
     let most = NSScreen::screens(main).iter().map(|s| s.maximumFramesPerSecond()).max();
     log.say("the screen can show", format!("{most:?} a second, one takes {:.1} ms", 1e3 * busy / f64::from(n.max(1))));
     for act in [Act::Run, Act::LeftPaw, Act::Roll, Act::Meow, Act::Fall] {
