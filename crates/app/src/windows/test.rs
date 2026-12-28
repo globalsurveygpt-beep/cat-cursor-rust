@@ -381,6 +381,11 @@ fn icon(log: &mut Log, folder: &Path) {
     let touch = |log: &mut Log, what: &str, name: &str| {
         if let Ok(r) = place() {
             click(((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+            wait(800);
+            // Windows may hide the icon behind a small arrow. Then that was the arrow, and the icon can be seen now.
+            if let Some(r) = place().ok().filter(|now| *now != r && !front()) {
+                click(((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+            }
         }
         let done = soon(front);
         // SAFETY: plain questions.
