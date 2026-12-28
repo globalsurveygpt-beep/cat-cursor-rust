@@ -9,6 +9,7 @@ mod sound;
 mod surface;
 mod test;
 mod tray;
+mod typed;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -287,12 +288,13 @@ pub fn window_icon(window: &Window, art: impl Fn(u32) -> cat_art::Pixmap) {
     window.set_window_icon(icon(48));
     window.set_taskbar_icon(icon(128));
 }
-/// Windows needs nothing special for the settings.
-pub fn prepare(_: &mut winit::event_loop::EventLoopBuilder<Wake>) {}
+pub use typed::prepare;
 pub fn dressed(w: winit::window::WindowAttributes) -> winit::window::WindowAttributes {
     w
 }
-pub fn dress(_: &Window, _: &Model, _: &winit::event_loop::EventLoopProxy<Wake>) {}
+pub fn dress(_: &Window, _: &Model, proxy: &winit::event_loop::EventLoopProxy<Wake>) {
+    typed::hear(proxy);
+}
 
 pub fn message(text: &str) {
     // SAFETY: the text lives until the box is closed.

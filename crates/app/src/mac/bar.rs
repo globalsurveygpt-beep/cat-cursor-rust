@@ -16,12 +16,11 @@ use winit::window::{Window, WindowAttributes};
 use crate::model::Model;
 use crate::window::Wake;
 
-/// What was picked in the menu bar, or in the emoji list.
-#[derive(Clone, Debug)]
+/// What was picked in the menu bar.
+#[derive(Clone, Copy, Debug)]
 pub enum Bar {
     Quit,
     Edit(Edit),
-    Typed(String),
 }
 #[derive(Clone, Copy, Debug)]
 pub enum Edit {

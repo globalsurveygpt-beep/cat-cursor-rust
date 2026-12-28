@@ -27,6 +27,8 @@ pub enum Wake {
     Said(Say),
     /// The other half is gone.
     Alone,
+    /// Text that the window library doesn't hear.
+    Typed(String),
     /// Something was picked in the menu bar of a Mac.
     #[cfg(target_os = "macos")]
     Bar(system::Bar),
@@ -340,8 +342,7 @@ impl ApplicationHandler<Wake> for App {
                 let all: Vec<_> = what.events(|| p.state.clipboard_text());
                 p.state.egui_input_mut().events.extend(all);
             }
-            #[cfg(target_os = "macos")]
-            Wake::Bar(system::Bar::Typed(text)) => p.state.egui_input_mut().events.push(egui::Event::Text(text)),
+            Wake::Typed(text) => p.state.egui_input_mut().events.push(egui::Event::Text(text)),
             Wake::Said(_) => {}
             Wake::Access(e) => match e.window_event {
                 accesskit_winit::WindowEvent::ActionRequested(r) => p.state.on_accesskit_action_request(r),

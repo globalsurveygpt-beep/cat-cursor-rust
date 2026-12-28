@@ -9,7 +9,6 @@ use objc2_app_kit::{NSApplication, NSEventType, NSView};
 use objc2_foundation::{NSAttributedString, NSNotFound, NSRange, NSString};
 use winit::event_loop::EventLoopProxy;
 
-use super::bar::Bar;
 use crate::window::Wake;
 
 type Insert = extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject, NSRange);
@@ -38,7 +37,7 @@ extern "C-unwind" fn insert(view: &AnyObject, name: Sel, text: *mut AnyObject, r
     KNOWN.with(|k| {
         let Some((before, proxy)) = k.get() else { return };
         match words.filter(|w| from_elsewhere(w, key.as_deref(), composing.as_bool(), replaces)) {
-            Some(w) => _ = proxy.send_event(Wake::Bar(Bar::Typed(w))),
+            Some(w) => _ = proxy.send_event(Wake::Typed(w)),
             None => before(view, name, text, range),
         }
     });
