@@ -316,11 +316,11 @@ mod tests {
         fs::write(&file, "nothing").unwrap();
         assert!(m.add_language(&file).unwrap().contains("JSON"));
         assert!(m.add_language(&folder.join("missing")).is_err());
-        fs::write(&file, Languages::template().replace("My language", "Meowish").replace("\"Turn on\"", "\"Mrr\""))
+        fs::write(&file, Languages::template().replace("My language", "Meowish").replace("\"Cursor\"", "\"Mrr\""))
             .unwrap();
         let said = m.add_language(&file).unwrap();
         assert!(said.contains("Meowish"), "{said}");
-        assert_eq!((m.lang.now().name.as_str(), m.lang.text("menu.on")), ("Meowish", "Mrr"));
+        assert_eq!((m.lang.now().name.as_str(), m.lang.text("tab.cursor")), ("Meowish", "Mrr"));
         assert!(m.news() && !m.news());
 
         let again = |m: &Model| Model::load(&folder, m.wanted.clone()).lang.all().len();

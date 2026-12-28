@@ -24,6 +24,8 @@ pub enum Ask {
     Sound(Act),
     /// Open a picture file for the character.
     Picture,
+    /// Open the system's list of emoji. Only Macs have one that an app can open.
+    EmojiList,
     AddLanguage,
     CreateLanguage,
     RemoveLanguage,

@@ -258,6 +258,19 @@ fn settings(log: &mut Log, folder: &Path) {
     let said = |c: &Child| c.heard().into_iter().filter(|s| matches!(s, Say::State { .. })).count();
     said(&c);
 
+    // The name of the character, with a sign that only the emoji list of Windows types.
+    click(point(right - 60.0, 189.0));
+    wait(300);
+    type_text("🐸");
+    wait(500);
+    let mut names = c.heard().into_iter().filter_map(|s| match s {
+        Say::State { styles, .. } => Some(styles.to_string()),
+        _ => None,
+    });
+    let last = names.next_back().unwrap_or_default();
+    log.check("an emoji can be typed", last.contains('🐸'), last.chars().take(120).collect::<String>());
+    shot(&folder.join("settings-typed.png"), inside);
+
     // The last tab, and then its first slider, which is for the size of the cat.
     let tab = point(right - 20.0 - 26.0, 78.0);
     click(tab);
@@ -286,6 +299,15 @@ fn move_to((x, y): (i32, i32)) {
     let (w, h) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
     let part = |v: i32, of: i32| ((f64::from(v) + 0.5) * 65536.0 / f64::from(of)) as i32;
     mouse(part(x, w), part(y, h), 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE);
+}
+/// Text as the emoji list and other programs send it.
+fn type_text(text: &str) {
+    for unit in text.encode_utf16() {
+        for up in [KEYBD_EVENT_FLAGS(0), KEYEVENTF_KEYUP] {
+            let ki = KEYBDINPUT { wScan: unit, dwFlags: KEYEVENTF_UNICODE | up, ..KEYBDINPUT::default() };
+            send(INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } });
+        }
+    }
 }
 fn click(at: (i32, i32)) {
     move_to(at);

@@ -149,7 +149,15 @@ impl Studio {
             if let Some(typed) = self.kit.field(ui, m.lang.text("edit.emoji"), &s.emoji, "🐸", 40) {
                 m.edit(|s| (s.emoji, s.image_file) = (last(&typed), None));
             }
-            self.note(ui, m.lang.text("edit.emojiNote"));
+            if PLATFORM == Platform::Mac {
+                if self.kit.pill(ui, m.lang.text("edit.emojiList"), false, Some(shade(0.08))).clicked() {
+                    self.kit.go_to_field(ui, m.lang.text("edit.emoji"));
+                    self.asks.push(Ask::EmojiList);
+                }
+                ui.add_space(8.0);
+            } else {
+                self.note(ui, m.lang.text("edit.emojiNote"));
+            }
             if self.kit.pill(ui, m.lang.text("edit.ownPicture"), false, Some(shade(0.08))).clicked() {
                 self.asks.push(Ask::Picture);
             }

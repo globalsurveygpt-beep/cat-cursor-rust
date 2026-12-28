@@ -321,6 +321,11 @@ impl Kit {
         (r.changed() && typed != now).then_some(typed)
     }
 
+    /// Whatever is typed next goes into the field with this name.
+    pub fn go_to_field(&self, ui: &Ui, text: &str) {
+        ui.memory_mut(|m| m.request_focus(ui.scope_id().with(text)));
+    }
+
     /// Choices as pictures. Returns the one that was pressed.
     pub fn tiles(&mut self, ui: &mut Ui, text: &str, across: usize, tiles: Vec<Tile<'_>>) -> Option<usize> {
         self.name(ui, text);

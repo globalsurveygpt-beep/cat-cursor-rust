@@ -268,7 +268,7 @@ fn shadow(p: PixmapRef<'_>, sigma: f32, fall: usize, ink: Ink) -> Pixmap {
     let (w, h) = (p.width() as usize, p.height() as usize);
     let mut strong: Vec<f32> = p.pixels().iter().map(|c| f32::from(c.alpha())).collect();
     // Three means in a row are almost a bell curve.
-    let r = ((sigma * sigma * 4.0 + 1.0).sqrt() / 2.0).round() as usize;
+    let r = (((sigma * sigma * 4.0 + 1.0).sqrt() - 1.0) / 2.0).round() as usize;
     if r > 0 {
         let mut turned = vec![0.0; w * h];
         for (w, h) in [(w, h), (h, w)] {
@@ -353,10 +353,10 @@ mod tests {
     fn shadows_are_soft_and_lower() {
         let mut p = blank(60, 60);
         let square = Shape::rounded(20.0, 20.0, 20.0, 20.0, 0.0);
-        Canvas::new(p.as_mut()).shadowed(8.0, 10.0, Ink::BLACK, |c| c.fill(&square, Ink::WHITE));
+        Canvas::new(p.as_mut()).shadowed(4.0, 10.0, Ink::BLACK, |c| c.fill(&square, Ink::WHITE));
         let at = |x: u32, y: u32| p.pixel(x, y).map_or(0, |c| c.alpha());
-        assert_eq!((at(30, 30), at(30, 45), at(30, 5)), (255, 255, 0));
-        assert!((100..160).contains(&at(30, 50)), "half as strong at its edge, but {}", at(30, 50));
+        assert_eq!((at(30, 30), at(30, 43), at(30, 5), at(30, 57)), (255, 255, 0, 0));
+        assert!((90..128).contains(&at(30, 50)), "almost half as strong at its edge, but {}", at(30, 50));
         assert_eq!(at(20, 45), at(39, 45), "the same on both sides");
     }
 

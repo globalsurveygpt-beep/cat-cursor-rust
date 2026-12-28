@@ -208,10 +208,9 @@ impl App {
     }
 
     fn tell(&self, text: &str) {
-        self.dialog(rfd::MessageDialog::new().set_description(text));
+        self.dialog(rfd::MessageDialog::new().set_title("Cat Cursor").set_description(text));
     }
     fn dialog(&self, d: rfd::MessageDialog) -> rfd::MessageDialogResult {
-        let d = d.set_title("Cat Cursor");
         match &self.pane {
             Some(p) => d.set_parent(&p.window).show(),
             None => d.show(),
@@ -233,11 +232,13 @@ impl App {
                 let Some(s) = m.library.all().find(|s| s.id == id) else { return };
                 let ask = m.lang.fill("delete.ask", &[("name", m.title(s))]);
                 let text = format!("{ask} {}", m.lang.text("delete.warning"));
-                let ask = rfd::MessageDialog::new().set_description(text).set_level(rfd::MessageLevel::Warning);
+                let ask = rfd::MessageDialog::new().set_title(m.lang.text("delete.title")).set_description(text);
+                let ask = ask.set_level(rfd::MessageLevel::Warning);
                 if self.dialog(ask.set_buttons(rfd::MessageButtons::OkCancel)) == rfd::MessageDialogResult::Ok {
                     self.model.remove(&id);
                 }
             }
+            Ask::EmojiList => system::emoji_list(),
             Ask::Picture => {
                 let name = m.lang.text("picture.files").to_owned();
                 let Some(file) = self.file("picture.pick").add_filter(name, cat_ui::PICTURES).pick_file() else {
@@ -339,6 +340,8 @@ impl ApplicationHandler<Wake> for App {
                 let all: Vec<_> = what.events(|| p.state.clipboard_text());
                 p.state.egui_input_mut().events.extend(all);
             }
+            #[cfg(target_os = "macos")]
+            Wake::Bar(system::Bar::Typed(text)) => p.state.egui_input_mut().events.push(egui::Event::Text(text)),
             Wake::Said(_) => {}
             Wake::Access(e) => match e.window_event {
                 accesskit_winit::WindowEvent::ActionRequested(r) => p.state.on_accesskit_action_request(r),

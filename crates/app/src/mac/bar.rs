@@ -16,11 +16,12 @@ use winit::window::{Window, WindowAttributes};
 use crate::model::Model;
 use crate::window::Wake;
 
-/// What was picked in the menu bar.
-#[derive(Clone, Copy, Debug)]
+/// What was picked in the menu bar, or in the emoji list.
+#[derive(Clone, Debug)]
 pub enum Bar {
     Quit,
     Edit(Edit),
+    Typed(String),
 }
 #[derive(Clone, Copy, Debug)]
 pub enum Edit {
@@ -94,6 +95,13 @@ impl Hand {
     }
 }
 
+/// The emoji list of macOS. What is picked there arrives like typed text.
+pub fn emoji_list() {
+    if let Some(main) = MainThreadMarker::new() {
+        NSApplication::sharedApplication(main).orderFrontCharacterPalette(None);
+    }
+}
+
 /// Before the window exists.
 pub fn prepare(b: &mut EventLoopBuilder<Wake>) {
     // Our own menu bar speaks the language of the app.
@@ -118,6 +126,7 @@ pub fn dress(window: &Window, m: &Model, proxy: &EventLoopProxy<Wake>) {
         let view = unsafe { h.ns_view.cast::<NSView>().as_ref() };
         let page = cat_ui::skin::Skin { look: m.set.look, code: String::new() }.page().to_array();
         let [r, g, b, _] = page.map(|c| f64::from(c) / 255.0);
+        super::typed::hear(view, proxy);
         if let Some(w) = view.window() {
             w.setBackgroundColor(Some(&NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 1.0)));
         }

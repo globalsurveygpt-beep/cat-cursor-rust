@@ -7,6 +7,7 @@ mod overlay;
 mod sound;
 mod surface;
 mod test;
+mod typed;
 
 use std::cell::RefCell;
 use std::ffi::{c_int, c_void};
@@ -37,7 +38,7 @@ use crate::sounds;
 use menu::MenuPanel;
 use overlay::Overlay;
 
-pub use bar::{Bar, dress, dressed, prepare};
+pub use bar::{Bar, dress, dressed, emoji_list, prepare};
 pub use sound::speak;
 pub use surface::Surface;
 

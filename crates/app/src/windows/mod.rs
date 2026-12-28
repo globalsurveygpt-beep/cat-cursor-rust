@@ -37,6 +37,9 @@ use crate::window::Wake;
 use overlay::{Overlay, Test};
 use tray::{Pick, TOUCHED, Tray};
 
+/// Windows opens its list with keys, and a note in the settings says which.
+pub const fn emoji_list() {}
+
 pub use sound::speak;
 pub use surface::Surface;
 

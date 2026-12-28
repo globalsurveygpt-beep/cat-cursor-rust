@@ -64,13 +64,10 @@ jobs:
           name: Cat-Cursor-Windows
           path: dist/Cat Cursor.exe
           if-no-files-found: error
-      - name: How much work it is, next to the C# app
+      - name: How much work it is
         shell: pwsh
         env: { CATCURSOR_DIR: '${{ github.workspace }}/settings' }
-        run: |
-          dotnet build windows -c Release -o old -nologo -v q | Select-Object -Last 3
-          ./packaging/measure.ps1 "old/Cat Cursor.exe"
-          ./packaging/measure.ps1 "dist/Cat Cursor.exe"
+        run: ./packaging/measure.ps1 "dist/Cat Cursor.exe"
       - name: Show the pictures
         if: always()
         shell: bash
@@ -93,9 +90,12 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo run --locked -p cat-art --example sheets -- shots
+      # One run shows everything that is wrong, so a failed test doesn't stop the rest.
       - run: packaging/mac.sh
+        if: ${{ !cancelled() }}
       - run: '"dist/Cat Cursor.app/Contents/MacOS/CatCursor" --version'
       - name: Try it on the screen
+        if: ${{ !cancelled() }}
         env: { CATCURSOR_DIR: '${{ github.workspace }}/settings' }
         run: |
           set +e; app="dist/Cat Cursor.app/Contents/MacOS/CatCursor"
@@ -104,6 +104,7 @@ jobs:
           wait $id; code=$?
           cat settings/errors.txt 2>/dev/null; exit $code
       - name: Start it for real, then kill it
+        if: ${{ !cancelled() }}
         env: { CATCURSOR_DIR: '${{ github.workspace }}/settings' }
         run: |
           set +e; app="dist/Cat Cursor.app/Contents/MacOS/CatCursor"
