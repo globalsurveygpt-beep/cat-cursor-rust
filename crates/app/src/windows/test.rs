@@ -10,11 +10,12 @@ use std::time::{Duration, Instant};
 use cat_core::follower::MouseSample;
 use cat_core::maths::P2;
 use cat_core::pose::Act;
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{BitBlt, CAPTUREBLT, ClientToScreen, GetDC, ReleaseDC, SRCCOPY};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Shell::{NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::BOOL;
+use windows::core::{BOOL, w};
 
 use super::desk::{self, Hearing, Reach};
 use super::dib::{Dib, swap};
@@ -98,6 +99,7 @@ pub fn run(folder: &Path) -> ExitCode {
     m.select("voltpaw");
     real(&mut log, folder, &mut m);
     settings(&mut log, folder);
+    icon(&mut log, folder);
     login(&mut log);
     pointer::restore(true);
     log.end(folder)
@@ -336,6 +338,95 @@ fn find_window(process: u32) -> Option<HWND> {
     // SAFETY: the search lives until the call returns.
     _ = unsafe { EnumWindows(Some(look), LPARAM((&raw mut search).expose_provenance() as isize)) };
     search.1
+}
+
+/// The settings of a running app, once they can be seen.
+fn opened() -> Option<HWND> {
+    // SAFETY: plain questions. The first window of that name is not ours: this process has none.
+    unsafe {
+        let mut w = HWND::default();
+        while let Ok(next) = FindWindowExW(None, Some(w), None, w!("Cat Cursor")) {
+            let mut r = RECT::default();
+            _ = GetWindowRect(next, &mut r);
+            if IsWindowVisible(next).as_bool() && !IsIconic(next).as_bool() && r.right - r.left > 300 {
+                return Some(next);
+            }
+            w = next;
+        }
+    }
+    None
+}
+/// Starts the app the usual way, and clicks on its icon next to the clock.
+fn icon(log: &mut Log, folder: &Path) {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let mut app = match std::process::Command::new(exe).spawn() {
+        Ok(a) => a,
+        Err(e) => return log.check("the app starts", false, e),
+    };
+    log.check("the app starts with its window", soon(|| opened().is_some()), "");
+    wait(1500);
+    // SAFETY: the app's own window, which has the icon.
+    let owner = unsafe { FindWindowW(w!("CatCursorApp"), None) }.unwrap_or_default();
+    let who = NOTIFYICONIDENTIFIER {
+        cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
+        hWnd: owner,
+        uID: 1,
+        ..Default::default()
+    };
+    // SAFETY: a plain question.
+    let place = || unsafe { Shell_NotifyIconGetRect(&who) };
+    log.say("the icon is at", format!("{:?}", place()));
+    // SAFETY: a plain question.
+    let front = || opened().is_some_and(|w| unsafe { GetForegroundWindow() } == w);
+    let touch = |log: &mut Log, what: &str, name: &str| {
+        if let Ok(r) = place() {
+            click(((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+        }
+        let done = soon(front);
+        // SAFETY: plain questions.
+        let screen = unsafe {
+            RECT { left: 0, top: 0, right: GetSystemMetrics(SM_CXSCREEN), bottom: GetSystemMetrics(SM_CYSCREEN) }
+        };
+        shot(&folder.join(format!("icon-{name}.png")), screen);
+        log.check(what, done, format!("{:?}", opened()));
+        if !done {
+            // Tells a click that never arrived from a window that doesn't come.
+            // SAFETY: a message for the app's own window.
+            _ = unsafe { PostMessageW(Some(owner), super::TOUCHED, WPARAM(0), LPARAM(0x400)) };
+            log.say("and after the message alone", soon(front));
+        }
+    };
+    let tell = |m: u32, a: usize| {
+        if let Some(w) = opened() {
+            // SAFETY: what the buttons of a window send.
+            _ = unsafe { PostMessageW(Some(w), m, WPARAM(a), LPARAM(0)) };
+        }
+        soon(|| opened().is_none())
+    };
+    let gone = tell(WM_CLOSE, 0);
+    log.check("the window can be closed", gone, "");
+    wait(500);
+    touch(log, "a click on the icon opens it again", "closed");
+    wait(1000);
+    let small = tell(WM_SYSCOMMAND, SC_MINIMIZE as usize);
+    log.check("the window can be minimized", small, "");
+    touch(log, "a click on the icon brings it back", "small");
+    // The console, or whatever else there is, comes in front.
+    // SAFETY: plain calls.
+    unsafe {
+        _ = SetForegroundWindow(GetShellWindow());
+    }
+    wait(500);
+    touch(log, "a click on the icon brings it to the front", "behind");
+    let left = tell(WM_CLOSE, 0);
+    // SAFETY: the app's own window. It ends the app.
+    _ = unsafe { PostMessageW(Some(owner), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+    let end = Instant::now();
+    while end.elapsed().as_secs() < 5 && matches!(app.try_wait(), Ok(None)) {
+        wait(50);
+    }
+    log.check("the app ends", left && !matches!(app.try_wait(), Ok(None)), "");
+    _ = app.kill();
 }
 
 fn login(log: &mut Log) {
