@@ -21,6 +21,8 @@ struct Shot {
     act: Act,
     /// The start of the name of a button to press first.
     press: &'static str,
+    /// Pixels per point.
+    sharp: f32,
 }
 
 fn take(folder: &Path, home: &Path, n: usize, shot: &Shot) {
@@ -29,7 +31,7 @@ fn take(folder: &Path, home: &Path, n: usize, shot: &Shot) {
     (m.set.look, m.set.language) = (shot.look, shot.language.clone());
     m.speak();
     m.select(shot.style);
-    let (mut paper, mut s) = (Paper::new(shot.size, 1.0), Studio::new(&m));
+    let (mut paper, mut s) = (Paper::new(shot.size, shot.sharp), Studio::new(&m));
     s.tab = shot.tab;
     s.stage.play(shot.act, m.set.toy);
     paper.studio(&mut s, &mut m, 30);
@@ -39,7 +41,7 @@ fn take(folder: &Path, home: &Path, n: usize, shot: &Shot) {
         paper.events.push(Event::AccessKitActionRequest(ask));
     }
     paper.studio(&mut s, &mut m, 25);
-    paper.picture().save_png(folder.join(format!("window-{}.png", shot.name))).expect("writing");
+    paper.picture().save_png(folder.join(format!("{}.png", shot.name))).expect("writing");
 }
 
 /// The menu of the Mac, on something like a desktop.
@@ -71,14 +73,34 @@ fn main() {
     let mut shots = Vec::new();
     for look in [Look::Yarn, Look::Parts] {
         for tab in 0..TABS.len() {
-            let name = format!("{}-{}", look.name(), TABS[tab].0);
+            let name = format!("window-{}-{}", look.name(), TABS[tab].0);
             let (language, press) = (String::from("en"), "");
-            shots.push(Shot { name, look, language, tab, style: on[tab], size: SIZE, act: acts[tab], press });
+            shots.push(Shot {
+                name,
+                look,
+                language,
+                tab,
+                style: on[tab],
+                size: SIZE,
+                act: acts[tab],
+                press,
+                sharp: 1.0,
+            });
         }
         for (name, press) in [("languages", "Language: English"), ("colours", "Main colour: Any other colour")] {
-            let name = format!("{}-{name}", look.name());
+            let name = format!("window-{}-{name}", look.name());
             let language = String::from("en");
-            shots.push(Shot { name, look, language, tab: 0, style: "frog", size: SIZE, act: Act::Meow, press });
+            shots.push(Shot {
+                name,
+                look,
+                language,
+                tab: 0,
+                style: "frog",
+                size: SIZE,
+                act: Act::Meow,
+                press,
+                sharp: 1.0,
+            });
             if let Some(s) = shots.last_mut().filter(|s| s.name.ends_with("colours")) {
                 s.style = "fox";
             }
@@ -86,10 +108,27 @@ fn main() {
     }
     for id in ["fr", "es", "ja", "zh-Hans"] {
         for tab in [0, 5] {
-            let (name, language) = (format!("{id}-{tab}"), String::from(id));
+            let (name, language) = (format!("window-{id}-{tab}"), String::from(id));
             let size = vec2(SIZE.x, 1150.0);
-            shots.push(Shot { name, look: Look::Yarn, language, tab, style: "bunny", size, act: Act::Meow, press: "" });
+            shots.push(Shot {
+                name,
+                look: Look::Yarn,
+                language,
+                tab,
+                style: "bunny",
+                size,
+                act: Act::Meow,
+                press: "",
+                sharp: 1.0,
+            });
         }
+    }
+    // For the video in `promo/`.
+    let film =
+        [("marmalade", 0, Look::Yarn), ("bunny", 3, Look::Yarn), ("fox", 2, Look::Parts), ("voltpaw", 1, Look::Yarn)];
+    for (i, (style, tab, look)) in film.into_iter().enumerate() {
+        let (name, language) = (format!("ui{}", i + 1), String::from("en"));
+        shots.push(Shot { name, look, language, tab, style, size: SIZE, act: Act::Walk, press: "", sharp: 2.0 });
     }
     let menus = [
         (Look::Yarn, "en", "marmalade", true),

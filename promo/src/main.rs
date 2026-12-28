@@ -19,7 +19,8 @@ cargo run --release -p promo -- <what>
 
   poster <file.png>        all characters
   moves <file.png>         all moves
-  video <folder>           shows everything; the folder has ui1.png to ui4.png, pictures of the settings
+  video <folder>           shows everything; `cargo run --release -p cat-ui --example window -- <folder>`
+                           makes the pictures of the settings that it needs
   desk <folder>            a cat that lives on a desktop
   heroes <folder> [scene]  the superheroes, or only one scene from 0 to 7
 

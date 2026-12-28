@@ -165,7 +165,7 @@ pub fn shots(folder: &Path, cut: Cut) -> Arc<Vec<Pixmap>> {
     let open = |i: u32| {
         let file = folder.join(format!("ui{i}.png"));
         let p = Pixmap::load_png(&file).map_err(|e| {
-            format!("{}: {e}. `cargo run -p cat-ui --example window` takes pictures of the settings", file.display())
+            format!("{}: {e}. `cargo run --release -p cat-ui --example window -- <folder>` makes them", file.display())
         });
         let p = p.unwrap_or_else(|e| panic!("{e}"));
         let w = (1030.0 * cut.scale) as u32;
