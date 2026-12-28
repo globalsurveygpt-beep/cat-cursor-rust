@@ -1,6 +1,4 @@
-build/
 .DS_Store
 docs/*.mp4
-windows/bin/
-windows/obj/
-windows/out/
+/target/
+/dist/

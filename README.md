@@ -6,7 +6,7 @@ Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fo
 
 **[Download for Mac](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor.zip)** · macOS 14 or later, Apple Silicon and Intel
 
-**[Download for Windows](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor-Windows.zip)** · Windows 10 or 11, new and a little less tested
+**[Download for Windows](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor-Windows.zip)** · Windows 10 or 11
 
 [Watch the video](https://github.com/brocketdesign/cat-cursor/releases/latest/download/cat-cursor-square.mp4)
 
@@ -45,7 +45,7 @@ Leave the mouse alone for a few seconds and your cat starts to play. Pick its to
 
 ![The built-in characters](docs/characters.png)
 
-## 6 superheroes (Mac only for now)
+## 6 superheroes
 
 ![Voltpaw, Emberfox, Frostbun, Bouldor, Duskclaw and Novahound](docs/heroes.png)
 
@@ -71,22 +71,24 @@ The settings come in two designs, red yarn and golden cat parts. Switch between 
 
 ## Build it yourself
 
-`./build.sh` builds the app, zips it and installs it in `~/Applications`. It needs Xcode's command line tools and nothing else.
+You need [Rust](https://rustup.rs). `cargo run --release` builds the app and starts it, on Windows and on a Mac. `packaging/mac.sh` makes `dist/Cat Cursor.app` for Apple Silicon and Intel, and a zip of it.
 
-| File | What's in it |
+| Folder | What's in it |
 |---|---|
-| `Pose.swift` | The moves |
-| `Rig.swift` | The bones |
-| `Renderer.swift` | The GPU drawing |
-| `Follower.swift` | Reactions to the mouse |
-| `Style.swift` | The built-in characters |
-| `Powers.swift` | The superheroes' powers |
-| `Toys.swift` | The toys, and how they are played with |
-| `Play.swift` | The two designs of the settings, and the Mac menu |
-| `Lang.swift` | Languages, with one file each in `Languages/` |
+| `crates/core` | What the cat does and how it moves: moves, bones, reactions to the mouse, characters, powers, toys, languages |
+| `crates/art` | Drawings that need no graphics card: the speech bubble, toys, pictures and icons |
+| `crates/gpu` | The live drawing, with one shader for both systems |
+| `crates/ui` | The settings in both designs, and the Mac menu |
+| `crates/app` | The app itself. `windows/` and `mac/` hold what each system does its own way |
+| `Languages` | One file for each language. New ones are found by themselves |
+| `promo` | Films the videos and pictures: `cargo run --release -p promo` says how |
 
-The Windows version is in `windows/` (C#, no extra packages). `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
+`cargo test --workspace` checks everything that needs no screen, on any computer. The app also tests itself on a real screen, where it moves the pointer for half a minute: `"Cat Cursor.exe" --self-test <folder for pictures>`.
 
-On a Mac, your own styles are saved in `~/Library/Application Support/Cat Cursor/styles.json`. `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` runs the checks without moving your pointer. `promo/` draws the video and pictures, and `promo/sound.py` makes every sound and the music.
+Your own styles are saved in `%APPDATA%\Cat Cursor` on Windows and in `~/Library/Application Support/Cat Cursor` on a Mac. Set `CATCURSOR_DIR` to try the app with another folder.
+
+GitHub builds the apps when a commit message asks for it: `[windows]`, `[mac]`, or both. Without a marker only the quick checks run. A pull request into `main` always builds both, and so does `main` itself.
+
+Until version 1.4 the app was written in Swift and C#. Version 2 opens the settings and styles of those apps.
 
 Inspired by the "Cat cursor" concept by [bitan paul (@bitan_builds)](https://x.com/bitan_builds/status/2136065279038029899). All code and drawings here were made from scratch.

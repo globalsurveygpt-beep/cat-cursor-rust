@@ -1,0 +1,32 @@
+[package]
+name = "cat-gpu"
+description = "Draws the cat, its powers and the settings on the graphics card."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cat-core = { path = "../core" }
+
+[dev-dependencies]
+cat-art = { path = "../art" }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = [
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Dxgi",
+] }
+
+# The shaders are compiled together with the app, so that it starts at once.
+[target.'cfg(windows)'.build-dependencies]
+windows = { version = "0.101", features = ["Win32_Graphics_Direct3D_Fxc"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-metal = "0.3"
