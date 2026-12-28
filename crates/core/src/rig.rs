@@ -84,6 +84,99 @@ pub struct RigFrame {
     pub bones: Vec<Vec<V2>>,
 }
 
+/// Exact distance to a capsule whose ends have different radii. The shader has the same.
+pub fn cone(p: V2, a: V2, b: V2, ra: f32, rb: f32) -> f32 {
+    let (ba, dr, q) = (b - a, ra - rb, p - a);
+    let l2 = ba.x * ba.x + ba.y * ba.y;
+    let len = |x: f32, y: f32| (x * x + y * y).sqrt();
+    if l2 <= dr * dr + 1e-4 {
+        return (len(q.x, q.y) - ra).min(len(p.x - b.x, p.y - b.y) - rb);
+    }
+    let l = l2.sqrt();
+    let (dx, dy) = (ba.x / l, ba.y / l);
+    let (across, along) = ((dx * q.y - dy * q.x).abs(), dx * q.x + dy * q.y);
+    let s = dr / l;
+    let c = (1.0 - s * s).sqrt();
+    let k = along * c - across * s;
+    if k < 0.0 {
+        len(across, along) - ra
+    } else if k > c * l {
+        len(across, along - l) - rb
+    } else {
+        across * c + along * s - ra
+    }
+}
+
+/// The shadow lies on the ground, so it is as squashed as the ground is.
+const SQUASH: f32 = 2.1;
+
+impl Prim {
+    /// Distance from a point to the bone, and to its shadow.
+    pub fn distance(&self, p: V2) -> f32 {
+        cone(p, V2::new(self.a.x, self.a.y), V2::new(self.b.x, self.b.y), self.a.w, self.b.w)
+    }
+    pub fn shadow_distance(&self, p: V2) -> f32 {
+        let g = |x: f32, y: f32| V2::new(x, y * SQUASH);
+        let (a, b) = (g(self.shadow.x, self.shadow.y), g(self.shadow.z, self.shadow.w));
+        cone(g(p.x, p.y), a, b, self.a.w * 0.85, self.b.w * 0.85)
+    }
+}
+
+/// A square of the canvas in which something can be seen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tile {
+    /// Its lower left corner.
+    pub at: V2,
+    /// Its bones: where they start in the list, and how many there are.
+    pub start: u32,
+    pub count: u32,
+}
+
+impl RigFrame {
+    /// How near a bone and its shadow must be to change anything within `r` units of a point.
+    pub fn reach(&self, r: f32) -> (f32, f32) {
+        let soft = self.prims.iter().map(|p| p.up.w).fold(0.0, f32::max);
+        // The outline, the halo around it, and how far away a bone still pulls on the others.
+        (r + self.u.p1.y + 4.0 + 2.0 * soft, r * SQUASH + 22.0)
+    }
+    /// Cuts the part of the canvas that isn't empty into squares, each with the few bones that matter there. That
+    /// saves most of the work, for the graphics card as well as for the processor. `extra` is how far outside of a
+    /// square its bones have to be right too.
+    pub fn tiles(&self, side: f32, extra: f32) -> (Vec<Tile>, Vec<u8>) {
+        let (body, ground) = self.reach(side * std::f32::consts::FRAC_1_SQRT_2 + extra);
+        // Nothing is ever this far outside of the canvas.
+        let (cols, rows) = ((CANVAS.x / side).ceil() as i32, (CANVAS.y / side).ceil() as i32);
+        let mut near = vec![Vec::new(); (cols * rows) as usize];
+        for (i, q) in self.prims.iter().enumerate() {
+            let r = q.a.w.max(q.b.w);
+            let mut mark = |xs: [f32; 2], ys: [f32; 2], out: V2, far: &dyn Fn(V2) -> bool| {
+                let cell = |v: f32, n: i32| ((v / side).floor() as i32).clamp(0, n - 1);
+                let (x0, x1) = (cell(xs[0].min(xs[1]) - out.x, cols), cell(xs[0].max(xs[1]) + out.x, cols));
+                let (y0, y1) = (cell(ys[0].min(ys[1]) - out.y, rows), cell(ys[0].max(ys[1]) + out.y, rows));
+                for y in y0..=y1 {
+                    for x in x0..=x1 {
+                        let list: &mut Vec<u8> = &mut near[(y * cols + x) as usize];
+                        let middle = V2::new((x as f32 + 0.5) * side, (y as f32 + 0.5) * side);
+                        if list.last() != Some(&(i as u8)) && !far(middle) {
+                            list.push(i as u8);
+                        }
+                    }
+                }
+            };
+            let (out, low) = (r + body, V2::new(r + ground, (r + ground) / SQUASH));
+            mark([q.a.x, q.b.x], [q.a.y, q.b.y], V2::new(out, out), &|p| q.distance(p) >= body);
+            mark([q.shadow.x, q.shadow.z], [q.shadow.y, q.shadow.w], low, &|p| q.shadow_distance(p) >= ground);
+        }
+        let (mut tiles, mut all) = (Vec::with_capacity(near.len()), Vec::with_capacity(8192));
+        for (n, list) in (0..).zip(near).filter(|(_, list)| !list.is_empty()) {
+            let at = V2::new((n % cols) as f32 * side, (n / cols) as f32 * side);
+            tiles.push(Tile { at, start: all.len() as u32, count: list.len() as u32 });
+            all.extend(list);
+        }
+        (tiles, all)
+    }
+}
+
 /// How the cat stands and what is going on around it.
 #[derive(Clone, Copy, Debug)]
 pub struct Scene {

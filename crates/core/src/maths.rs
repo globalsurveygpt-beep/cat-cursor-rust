@@ -43,6 +43,13 @@ impl V2 {
     }
 }
 
+impl std::ops::Sub for V2 {
+    type Output = Self;
+    fn sub(self, b: Self) -> Self {
+        Self::new(self.x - b.x, self.y - b.y)
+    }
+}
+
 impl P2 {
     pub const fn new(x: f64, y: f64) -> Self {
         Self { x, y }

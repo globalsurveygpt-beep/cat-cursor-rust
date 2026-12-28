@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/app"]
+members = ["crates/core", "crates/art", "crates/gpu", "crates/app"]
 
 [workspace.package]
 version = "2.0.0"
@@ -14,3 +14,9 @@ all = { level = "deny", priority = -1 }
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Drawing on the processor is far too slow without this.
+[profile.dev.package.cat-art]
+opt-level = 2
+[profile.dev.package.tiny-skia]
+opt-level = 2
