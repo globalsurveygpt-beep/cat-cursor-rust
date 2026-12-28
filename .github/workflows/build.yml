@@ -64,6 +64,13 @@ jobs:
           name: Cat-Cursor-Windows
           path: dist/Cat Cursor.exe
           if-no-files-found: error
+      - name: How much work it is, next to the C# app
+        shell: pwsh
+        env: { CATCURSOR_DIR: '${{ github.workspace }}/settings' }
+        run: |
+          dotnet build windows -c Release -o old -nologo -v q | Select-Object -Last 3
+          ./packaging/measure.ps1 "old/Cat Cursor.exe"
+          ./packaging/measure.ps1 "dist/Cat Cursor.exe"
       - name: Show the pictures
         if: always()
         shell: bash
@@ -76,7 +83,7 @@ jobs:
   mac:
     name: Mac
     if: inputs.mac
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
