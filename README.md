@@ -89,4 +89,10 @@ The Windows version is in `windows/` (C#, no extra packages). `dotnet build wind
 
 On a Mac, your own styles are saved in `~/Library/Application Support/Cat Cursor/styles.json`. `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` runs the checks without moving your pointer. `promo/` draws the video and pictures, and `promo/sound.py` makes every sound and the music.
 
+### The Rust version
+
+A rewrite in Rust is under way in `crates/`; until it is finished, the app is still the Swift and C# code above. `cargo test --workspace` runs its checks on any computer.
+
+GitHub builds the apps when a commit message asks for it: `[windows]`, `[mac]`, or both. Without a marker only the quick checks run. A pull request into `main` always builds both.
+
 Inspired by the "Cat cursor" concept by [bitan paul (@bitan_builds)](https://x.com/bitan_builds/status/2136065279038029899). All code and drawings here were made from scratch.
