@@ -73,6 +73,19 @@ fn shot(file: &Path, window: isize) {
         _ = std::fs::write(file, png.to_vec());
     }
 }
+/// How much of a picture is filled, from 0 to 1.
+fn filled(file: &Path) -> f64 {
+    let Ok(p) = cat_art::Pixmap::load_png(file) else { return 0.0 };
+    p.pixels().iter().filter(|c| c.alpha() > 200).count() as f64 / p.pixels().len() as f64
+}
+/// Takes a picture of a window, and looks at how much is on it.
+fn seen(log: &mut Log, what: &str, file: &Path, window: Option<isize>) {
+    if let Some(w) = window {
+        shot(file, w);
+    }
+    let part = filled(file);
+    log.check(what, (0.05..0.95).contains(&part), format!("{:.0} % of its window", part * 100.0));
+}
 /// The whole screen, if macOS lets us.
 fn screen(file: &Path) {
     _ = Command::new("screencapture").args(["-x", "-C"]).arg(file).status();
@@ -168,11 +181,15 @@ fn pointer(main: MainThreadMarker, log: &mut Log, folder: &Path) {
     let gap = (at.x - cat.x).hypot(at.y - cat.y);
     log.check("stands at the real pointer", gap < 60.0, format!("{gap:.0} points away"));
     log.check("the arrow is hidden", !Arrow::visible(), "");
+    let number = with(|a| a.cat.as_ref().map(|c| c.number())).flatten();
+    seen(log, "the cat can be seen", &folder.join("cat.png"), number);
     screen(&folder.join("desktop-cat.png"));
 
     with(|a| a.cat.as_mut().map(|c| c.yarn()));
     live(main, 1.0, || {});
     log.check("throws the yarn", with(|a| a.cat.as_ref().is_some_and(|c| c.has_yarn())) == Some(true), "");
+    let yarn = with(|a| a.cat.as_ref().and_then(|c| c.yarn_number())).flatten();
+    seen(log, "the yarn can be seen", &folder.join("yarn.png"), yarn);
     screen(&folder.join("desktop-yarn.png"));
     with(|a| a.cat.as_mut().map(|c| c.yarn()));
     log.check("puts the yarn away", with(|a| a.cat.as_ref().is_some_and(|c| c.has_yarn())) == Some(false), "");
@@ -208,9 +225,8 @@ fn menu(main: MainThreadMarker, log: &mut Log, folder: &Path) {
         let good = a.x >= c.x - 18.0 && b.x <= d.x + 18.0 && a.y >= c.y && b.y <= d.y + 18.0;
         log.check("it is on the screen, under the menu bar", good, format!("{f:?} in {room:?}"));
     }
-    if let Some(n) = with(|a| a.menu.as_ref().map(|m| m.window().windowNumber())).flatten() {
-        shot(&folder.join("menu.png"), n);
-    }
+    let number = with(|a| a.menu.as_ref().map(|m| m.window().windowNumber())).flatten();
+    seen(log, "the menu can be seen", &folder.join("menu.png"), number);
     screen(&folder.join("desktop-menu.png"));
     click();
     live(main, 0.3, || {});

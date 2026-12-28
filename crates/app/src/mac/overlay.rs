@@ -237,6 +237,10 @@ impl Overlay {
         self.trail.as_ref().filter(|t| t.shown).map(|t| t.window.windowNumber())
     }
 
+    pub fn yarn_number(&self) -> Option<isize> {
+        self.ball.as_ref().map(|b| b.window.windowNumber())
+    }
+
     fn mouse(&mut self, dt: f64) -> MouseSample {
         if let Some(script) = &mut self.script {
             self.script_time += dt;
@@ -545,6 +549,8 @@ define_class!(
 struct Ball {
     window: Retained<NSPanel>,
     view: Retained<YarnView>,
+    /// Its own one, because macOS empties the one that belongs to the view.
+    layer: Retained<CALayer>,
     yarn: Yarn,
     /// The turn, the design and the scale of the picture that is shown.
     drawn: Option<(i32, Look, u32)>,
@@ -563,8 +569,12 @@ impl Ball {
             unsafe { msg_send![super(view), initWithFrame: CGRect::new(CGPoint::ZERO, size)] };
         view.setWantsLayer(true);
         window.setContentView(Some(&view));
+        let layer = CALayer::new();
+        layer.setFrame(CGRect::new(CGPoint::ZERO, size));
+        view.layer()?.addSublayer(&layer);
         let at = desk::pointer();
-        let mut b = Self { window, view, yarn: Yarn::toss(P2::new(at.x, at.y), 1.0, rng), drawn: None, scale: 2.0 };
+        let yarn = Yarn::toss(P2::new(at.x, at.y), 1.0, rng);
+        let mut b = Self { window, view, layer, yarn, drawn: None, scale: 2.0 };
         b.paint(look);
         b.window.orderFrontRegardless();
         Some(b)
@@ -596,11 +606,9 @@ impl Ball {
         // It looks the same after a small turn, so most of the time only the window moves.
         let px = (Self::SIDE * self.scale) as u32;
         let now = Some(((self.yarn.spin * 24.0).round() as i32, look, px));
-        if self.drawn != now
-            && let Some(layer) = self.view.layer()
-        {
+        if self.drawn != now {
             self.drawn = now;
-            still(|| show(&layer, image(&cat_art::toys::yarn(px, self.yarn.spin as f32, look)).as_deref()));
+            still(|| show(&self.layer, image(&cat_art::toys::yarn(px, self.yarn.spin as f32, look)).as_deref()));
         }
     }
 }
