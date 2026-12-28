@@ -10,6 +10,9 @@ pub fn console() {}
 pub fn guard(_: &str) -> ExitCode {
     run(true)
 }
+pub fn settings() -> ExitCode {
+    run(true)
+}
 pub fn self_test(_: &Path) -> ExitCode {
     run(true)
 }

@@ -5,12 +5,17 @@
 use std::process::ExitCode;
 
 mod link;
-mod model;
 #[cfg(not(any(windows, target_os = "macos")))]
 mod none;
+#[cfg(windows)]
+mod painter;
 mod sounds;
 #[cfg(windows)]
+mod window;
+#[cfg(windows)]
 mod windows;
+
+use cat_ui::model;
 
 #[cfg(not(any(windows, target_os = "macos")))]
 use none as system;
@@ -26,11 +31,7 @@ fn main() -> ExitCode {
             println!("Cat Cursor {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
-        // The settings window comes next. Until then, its place is held by a copy that only waits.
-        "--settings" => {
-            _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
-            ExitCode::SUCCESS
-        }
+        "--settings" => system::settings(),
         "--guard" => system::guard(after(1)),
         "--self-test" => system::self_test(after(1).as_ref()),
         _ => system::run(args.iter().any(|a| a == "--background")),

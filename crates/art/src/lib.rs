@@ -10,7 +10,8 @@ pub mod sheets;
 pub mod spark;
 pub mod sticker;
 pub mod still;
+pub mod symbols;
 pub mod text;
 pub mod toys;
 
-pub use tiny_skia::{Pixmap, PixmapMut, PixmapRef};
+pub use tiny_skia::{Pixmap, PixmapMut, PixmapRef, PremultipliedColorU8};

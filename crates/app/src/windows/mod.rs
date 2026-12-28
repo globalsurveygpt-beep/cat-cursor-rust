@@ -6,6 +6,7 @@ mod overlay;
 mod pointer;
 mod screen;
 mod sound;
+mod surface;
 mod test;
 mod tray;
 
@@ -35,6 +36,7 @@ use overlay::{Overlay, Test};
 use tray::{Pick, TOUCHED, Tray};
 
 pub use sound::speak;
+pub use surface::Surface;
 
 const ONE: PCWSTR = w!("Local\\CatCursor.App");
 const SHOW: PCWSTR = w!("Local\\CatCursor.App.Show");
@@ -248,7 +250,31 @@ impl App {
     }
 }
 
-fn message(text: &str) {
+/// Whether people switched off animations in Windows.
+pub fn calm() -> bool {
+    let mut on = windows::core::BOOL(1);
+    // SAFETY: Windows writes a BOOL.
+    let asked = unsafe {
+        let to = Some((&raw mut on).cast());
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, to, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0))
+    };
+    asked.is_ok() && !on.as_bool()
+}
+/// Shows a file in the Explorer.
+pub fn reveal(file: &std::path::Path) {
+    use std::os::windows::process::CommandExt as _;
+    // The Explorer has its own rules for quotes.
+    let what = format!("/select,\"{}\"", file.display());
+    _ = std::process::Command::new("explorer.exe").raw_arg(what).spawn();
+}
+/// The icons in the corner of a window and in the taskbar.
+pub fn window_icon(window: &winit::window::Window, icon: impl Fn(u32) -> Option<winit::window::Icon>) {
+    use winit::platform::windows::WindowExtWindows as _;
+    window.set_window_icon(icon(48));
+    window.set_taskbar_icon(icon(128));
+}
+
+pub fn message(text: &str) {
     // SAFETY: the text lives until the box is closed.
     unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Cat Cursor"), MB_OK | MB_ICONWARNING) };
 }
@@ -456,4 +482,5 @@ pub fn set_at_login(on: bool) -> std::result::Result<(), String> {
     done.ok().map_err(|e| e.message())
 }
 
+pub use crate::window::run as settings;
 pub use test::run as self_test;

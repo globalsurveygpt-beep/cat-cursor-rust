@@ -238,6 +238,8 @@ impl Cat {
     fn run(&mut self, screen: &mut Screen, stop: &AtomicBool) -> Result<()> {
         desk::listen(screen.window)?;
         let (mut before, mut skip, mut asked) = (Instant::now(), 1, 1000);
+        // Without a graphics card the processor draws the cat, and has better things to do.
+        let slow = screen.gpu.is_slow();
         let mut at = desk::pointer().unwrap_or_default();
         while !stop.load(Ordering::Relaxed) {
             self.messages();
@@ -268,13 +270,16 @@ impl Cat {
             } else if act == Act::Sleep && f.idle > 45.0 || self.fade < 0.01 {
                 std::thread::sleep(Duration::from_millis(55));
             } else if quiet {
-                std::thread::sleep(Duration::from_millis(26));
+                std::thread::sleep(Duration::from_millis(if slow { 40 } else { 26 }));
             } else {
                 asked += 1;
                 if asked > 600 {
                     (asked, skip) = (0, frames_to_skip());
                 }
                 pause(skip, now);
+                if slow {
+                    std::thread::sleep(Duration::from_micros(16_000).saturating_sub(now.elapsed()));
+                }
             }
         }
         Ok(())

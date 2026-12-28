@@ -7,6 +7,7 @@ use windows::Win32::Foundation::{E_FAIL, HMODULE, RECT};
 use windows::Win32::Graphics::Direct3D::*;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
+use windows::Win32::Graphics::Dxgi::IDXGIDevice;
 use windows::core::{Interface, PCSTR, Result, s};
 
 use crate::{Area, Job, Tile, Vertex, View, bytes, pack, world};
@@ -64,6 +65,13 @@ impl Gpu {
     /// The graphics card, or Windows' own renderer when there is none.
     pub fn new() -> Result<Self> {
         Self::on(D3D_DRIVER_TYPE_HARDWARE).or_else(|_| Self::on(D3D_DRIVER_TYPE_WARP))
+    }
+    /// Whether the processor does all the drawing, because there is no graphics card or no driver for it.
+    pub fn is_slow(&self) -> bool {
+        // SAFETY: plain questions about our own device.
+        let who = unsafe { self.device.cast::<IDXGIDevice>().and_then(|d| d.GetAdapter()).and_then(|a| a.GetDesc()) };
+        // Microsoft, and its Basic Render Driver.
+        who.is_ok_and(|d| (d.VendorId, d.DeviceId) == (0x1414, 0x8C))
     }
     pub fn without_card() -> Result<Self> {
         Self::on(D3D_DRIVER_TYPE_WARP)

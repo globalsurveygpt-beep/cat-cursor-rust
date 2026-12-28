@@ -7,7 +7,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use cat_core::lang::{Languages, Platform};
 use cat_core::library::{Library, Settings};
 use cat_core::rng::Rng;
-use cat_core::style::Style;
+use cat_core::style::{Animal, Style};
 
 /// The app is only made for these two. Elsewhere, only its parts are tested.
 pub const PLATFORM: Platform = if cfg!(target_os = "macos") { Platform::Mac } else { Platform::Windows };
@@ -34,6 +34,7 @@ pub struct Model {
     /// The languages of the computer, best one first.
     pub wanted: Vec<String>,
     changed: Option<Instant>,
+    news: bool,
 }
 
 /// A number to start random things with.
@@ -56,6 +57,7 @@ impl Model {
             rng: Rng::new(seed()),
             wanted,
             changed: None,
+            news: false,
         };
         m.read_languages();
         let file = folder.join("styles.json");
@@ -113,6 +115,11 @@ impl Model {
     pub fn touch(&mut self) {
         self.set.selected.clone_from(&self.library.current().id);
         self.changed = Some(Instant::now());
+        self.news = true;
+    }
+    /// Whether anything was changed since the last time somebody asked.
+    pub fn news(&mut self) -> bool {
+        std::mem::take(&mut self.news)
     }
     /// How long until something has to be saved.
     pub fn due(&self) -> Option<std::time::Duration> {
@@ -138,6 +145,67 @@ impl Model {
         self.library.select(id);
         self.touch();
     }
+    /// Changes the current style. The built-in ones stay as they are: those are copied first.
+    pub fn edit(&mut self, change: impl FnOnce(&mut Style)) {
+        self.library.edit(change, &self.lang, &mut self.rng);
+        self.touch();
+    }
+    pub fn duplicate(&mut self) {
+        self.library.duplicate(&self.lang, &mut self.rng);
+        self.touch();
+    }
+    pub fn surprise(&mut self) {
+        self.library.add(Style::surprise(&mut self.rng, &self.lang));
+        self.touch();
+    }
+    pub fn remove(&mut self, id: &str) {
+        self.library.remove(id);
+        self.touch();
+    }
+    /// Copies a picture into our folder, and turns the character into it.
+    pub fn use_picture(&mut self, file: &Path) -> std::io::Result<()> {
+        let ending = file.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+        let name = self.rng.uuid() + &ending;
+        fs::copy(file, self.folder.join(&name))?;
+        self.edit(|s| (s.animal, s.image_file) = (Animal::Picture, Some(name)));
+        Ok(())
+    }
+
+    pub fn use_language(&mut self, id: &str) {
+        self.set.language = id.into();
+        self.speak();
+        self.touch();
+    }
+    /// Keeps a language file that somebody made, and speaks it. Returns what to tell people.
+    pub fn add_language(&mut self, file: &Path) -> std::io::Result<String> {
+        let small = fs::metadata(file)?.len() < cat_core::lang::MAX_FILE as u64;
+        let json = if small { fs::read(file)? } else { Vec::new() };
+        let json = String::from_utf8_lossy(&json).into_owned();
+        Ok(match self.lang.add(&json) {
+            Ok((id, name)) => {
+                let folder = self.folder.join("languages");
+                fs::create_dir_all(&folder)?;
+                write(&folder.join(name), &json)?;
+                self.use_language(&id);
+                let (l, all) = (self.lang.now(), self.lang.english());
+                let (done, total) = (l.done().to_string(), all.done().to_string());
+                self.lang.fill("language.added", &[("name", &l.name), ("done", &done), ("total", &total)])
+            }
+            Err(e) => self.lang.fill("language.bad", &[("reason", self.lang.text(e.key()))]),
+        })
+    }
+    /// Goes back to the computer's language. The file is kept under another ending, so a mistake can be undone.
+    pub fn remove_language(&mut self) -> std::io::Result<()> {
+        let id = self.lang.now().id.clone();
+        if let Some(name) = id.strip_prefix("added/") {
+            let file = self.folder.join("languages").join(name);
+            fs::rename(&file, file.with_extension("json.removed"))?;
+            self.lang.remove(&id);
+            self.use_language("");
+        }
+        Ok(())
+    }
+
     /// The name of a style in the language of the app.
     pub fn title<'a>(&'a self, s: &'a Style) -> &'a str {
         s.title(self.library.builtins(), &self.lang)
@@ -233,6 +301,37 @@ mod tests {
         assert_eq!((m.library.custom.len(), m.library.current().id.as_str()), (0, "midnight"));
         let kept = fs::read_dir(&folder).unwrap().flatten();
         assert!(kept.map(|f| f.file_name()).any(|n| n.to_string_lossy().starts_with("styles-unreadable-")));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn languages_and_pictures_are_taken_in() {
+        let folder = fresh("languages");
+        let mut m = Model::load(&folder, vec!["en".into()]);
+        let file = folder.join("mine.json");
+        fs::write(&file, "nothing").unwrap();
+        assert!(m.add_language(&file).unwrap().contains("JSON"));
+        assert!(m.add_language(&folder.join("missing")).is_err());
+        fs::write(&file, Languages::template().replace("My language", "Meowish").replace("\"Turn on\"", "\"Mrr\""))
+            .unwrap();
+        let said = m.add_language(&file).unwrap();
+        assert!(said.contains("Meowish"), "{said}");
+        assert_eq!((m.lang.now().name.as_str(), m.lang.text("menu.on")), ("Meowish", "Mrr"));
+        assert!(m.news() && !m.news());
+
+        let again = |m: &Model| Model::load(&folder, m.wanted.clone()).lang.all().len();
+        assert_eq!(again(&m), 6, "it is still there after a restart");
+        m.remove_language().unwrap();
+        assert_eq!((m.lang.now().name.as_str(), again(&m)), ("English", 5));
+        m.remove_language().unwrap();
+        assert_eq!(m.lang.all().len(), 5, "ours always stay");
+
+        let picture = folder.join("me.png");
+        fs::write(&picture, "not checked here").unwrap();
+        m.use_picture(&picture).unwrap();
+        let s = m.library.current();
+        assert_eq!(s.animal, Animal::Picture);
+        assert!(folder.join(s.image_file.as_ref().unwrap()).exists());
         fs::remove_dir_all(folder).unwrap();
     }
 

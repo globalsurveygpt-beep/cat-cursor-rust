@@ -1,0 +1,16 @@
+[package]
+name = "cat-ui"
+description = "Everything that people click on: the settings, and the menu of the Mac."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cat-art = { path = "../art" }
+cat-core = { path = "../core" }
+egui = { version = "0.38.1", default-features = false }
+memmap2 = "0.9"
+ttf-parser = "0.25"

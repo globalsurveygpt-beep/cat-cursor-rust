@@ -15,7 +15,7 @@ $exe = (Resolve-Path $App).Path; $name = [IO.Path]::GetFileNameWithoutExtension(
 function All { @(Get-Process $name -ErrorAction SilentlyContinue) }
 function Work { (All | ForEach-Object { $_.TotalProcessorTime.TotalSeconds } | Measure-Object -Sum).Sum }
 function Rate($what, [scriptblock]$do) { $a = Work; $w = [Diagnostics.Stopwatch]::StartNew(); & $do; "{0,-22} {1,6:N1} % of one core" -f $what, (100 * ((Work) - $a) / $w.Elapsed.TotalSeconds) }
-$w = [Diagnostics.Stopwatch]::StartNew(); $p = Start-Process $exe -PassThru; Start-Sleep 5
+$w = [Diagnostics.Stopwatch]::StartNew(); $p = Start-Process $exe -ArgumentList "--background" -PassThru; Start-Sleep 5
 "{0}: {1:N1} s of work to start" -f $App, (Work)
 Rate 'standing still' { Start-Sleep 6 }
 Rate 'running after the mouse' { [Mouse]::Circle(6) }

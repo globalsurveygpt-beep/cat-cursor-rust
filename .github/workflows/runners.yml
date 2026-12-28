@@ -1,0 +1,17 @@
+# Only to find out which Mac machines GitHub has free. Goes away again.
+name: Runners
+on:
+  push:
+    branches: ['features/clever-hopper-o9vdja']
+    paths: ['.github/workflows/runners.yml']
+permissions:
+  contents: read
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix: { on: [macos-14, macos-15-intel, macos-26, macos-26-intel] }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 3
+    steps:
+      - run: sw_vers; uname -m; system_profiler SPDisplaysDataType | head -30

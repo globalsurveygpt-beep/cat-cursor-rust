@@ -149,3 +149,13 @@ pub fn put(to: PixmapMut<'_>, s: &Style, x: f32, y: f32, side: f32) {
     let img = image(s, side as u32);
     Canvas::new(to).picture(img.as_ref().as_ref(), x, y, side, side);
 }
+
+/// An emoji in colour, in the middle of a square, without an edge.
+pub fn emoji(text: &str, px: u32, size: f32) -> Pixmap {
+    native::emoji(text, px, size)
+}
+
+/// Whether the system can read this picture.
+pub fn opens(file: &Path) -> bool {
+    native::picture(file).is_some()
+}

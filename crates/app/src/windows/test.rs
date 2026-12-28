@@ -10,17 +10,17 @@ use std::time::{Duration, Instant};
 use cat_core::follower::MouseSample;
 use cat_core::maths::P2;
 use cat_core::pose::Act;
-use windows::Win32::Foundation::{POINT, RECT};
-use windows::Win32::Graphics::Gdi::{BitBlt, CAPTUREBLT, GetDC, ReleaseDC, SRCCOPY};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+use windows::Win32::Graphics::Gdi::{BitBlt, CAPTUREBLT, ClientToScreen, GetDC, ReleaseDC, SRCCOPY};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN, WindowFromPoint,
-};
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::BOOL;
 
 use super::desk::{self, Hearing, Reach};
 use super::dib::{Dib, swap};
 use super::overlay::{Overlay, Test};
 use super::pointer::{self, fingerprint};
+use crate::link::{Child, Say};
 use crate::model::Model;
 
 struct Log {
@@ -107,6 +107,7 @@ pub fn run(folder: &Path) -> ExitCode {
     scripted(&mut log, folder, &m);
     m.select("voltpaw");
     real(&mut log, folder, &mut m);
+    settings(&mut log, folder);
     login(&mut log);
     pointer::restore(true);
     _ = std::fs::write(folder.join("screen.txt"), &log.text);
@@ -238,6 +239,91 @@ fn real(log: &mut Log, folder: &Path, m: &mut Model) {
     let done = cat.stop();
     log.check("gives the arrow back", fingerprint() == arrow, "");
     log.check("no errors", done.is_ok(), format!("{done:?}"));
+}
+
+/// The settings: a second process with a window, which is used with the mouse here.
+fn settings(log: &mut Log, folder: &Path) {
+    let mut c = match Child::start(|| {}) {
+        Ok(c) => c,
+        Err(e) => return log.check("the settings open", false, e),
+    };
+    let id = c.id();
+    // Waits for the window, and for the first picture in it.
+    let began = Instant::now();
+    let open = soon(|| find_window(id).is_some());
+    log.check("the settings open", open, format!("after {:.1} s", began.elapsed().as_secs_f64()));
+    let Some(window) = find_window(id) else { return };
+    wait(1200);
+    let mut r = RECT::default();
+    let mut corner = POINT::default();
+    // SAFETY: plain questions about a window.
+    unsafe {
+        _ = GetClientRect(window, &mut r);
+        _ = ClientToScreen(window, &mut corner);
+    }
+    let k = desk::scale(corner);
+    let inside = RECT { left: corner.x, top: corner.y, right: corner.x + r.right, bottom: corner.y + r.bottom };
+    shot(&folder.join("settings-1.png"), inside);
+    let right = f64::from(r.right) / k;
+    let point = |x: f64, y: f64| (corner.x + (x * k) as i32, corner.y + (y * k) as i32);
+    let said = |c: &Child| c.heard().into_iter().filter(|s| matches!(s, Say::State { .. })).count();
+    said(&c);
+
+    // The last tab, and then its first slider, which is for the size of the cat.
+    let tab = point(right - 20.0 - 26.0, 78.0);
+    click(tab);
+    wait(500);
+    shot(&folder.join("settings-2.png"), inside);
+    let (from, to) = (point(right - 260.0, 190.0), point(right - 120.0, 190.0));
+    move_to(from);
+    mouse(0, 0, 0, MOUSEEVENTF_LEFTDOWN);
+    for i in 0..=20 {
+        move_to((from.0 + (to.0 - from.0) * i / 20, from.1));
+        wait(16);
+    }
+    mouse(0, 0, 0, MOUSEEVENTF_LEFTUP);
+    wait(400);
+    let n = said(&c);
+    log.check("dragging a slider is heard by the cat", n > 5, format!("{n} messages"));
+    shot(&folder.join("settings-3.png"), inside);
+    c.say(&Say::Show);
+    wait(300);
+    log.check("the settings stay open", c.alive(), "");
+    let (began, _) = (Instant::now(), c.end());
+    log.check("and close with the app", find_window(id).is_none(), format!("in {} ms", began.elapsed().as_millis()));
+}
+fn move_to((x, y): (i32, i32)) {
+    // SAFETY: plain questions.
+    let (w, h) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+    let part = |v: i32, of: i32| ((f64::from(v) + 0.5) * 65536.0 / f64::from(of)) as i32;
+    mouse(part(x, w), part(y, h), 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE);
+}
+fn click(at: (i32, i32)) {
+    move_to(at);
+    wait(80);
+    mouse(0, 0, 0, MOUSEEVENTF_LEFTDOWN);
+    wait(60);
+    mouse(0, 0, 0, MOUSEEVENTF_LEFTUP);
+}
+/// The visible window of another process.
+fn find_window(process: u32) -> Option<HWND> {
+    struct Search(u32, Option<HWND>);
+    unsafe extern "system" fn look(w: HWND, search: LPARAM) -> BOOL {
+        // SAFETY: Windows hands back the pointer from below, which is still valid then.
+        unsafe {
+            let search = &mut *std::ptr::with_exposed_provenance_mut::<Search>(search.0 as usize);
+            let mut owner = 0;
+            GetWindowThreadProcessId(w, Some(&mut owner));
+            if owner == search.0 && IsWindowVisible(w).as_bool() {
+                search.1 = Some(w);
+            }
+        }
+        BOOL(1)
+    }
+    let mut search = Search(process, None);
+    // SAFETY: the search lives until the call returns.
+    _ = unsafe { EnumWindows(Some(look), LPARAM((&raw mut search).expose_provenance() as isize)) };
+    search.1
 }
 
 fn login(log: &mut Log) {
