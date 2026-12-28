@@ -7,19 +7,11 @@ use std::sync::{Arc, Once};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use cat_art::canvas::Canvas;
-use cat_art::effects::{self, Extras};
-use cat_art::{sheets, sticker, still};
 use cat_core::follower::{Follower, MouseSample};
 use cat_core::library::Look;
-use cat_core::maths::{P2, V2};
-use cat_core::pose::Act;
-use cat_core::powers::Powers;
-use cat_core::rig::{CANVAS, ORIGIN};
+use cat_core::maths::P2;
 use cat_core::rng::Rng;
-use cat_core::style::Animal;
 use cat_core::yarn::{Area as Room, Yarn};
-use cat_gpu::{Area, View};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWM_TIMING_INFO, DwmFlush, DwmGetCompositionTimingInfo};
 use windows::Win32::Graphics::Gdi::{AC_SRC_ALPHA, BLENDFUNCTION};
@@ -31,7 +23,8 @@ use windows::core::{PCWSTR, Result, w};
 use super::desk::{self, Heard, Hearing};
 use super::dib::Dib;
 use super::pointer;
-use super::screen::{Scene, Screen, raise};
+use super::screen::{Screen, raise};
+use crate::cat::{Around, Cat, Pace};
 use crate::model::{Wish, seed};
 use crate::sounds;
 
@@ -77,7 +70,7 @@ impl Overlay {
                 }
             }
             let _last = Last(Some(ended), stop2.clone());
-            Cat::new(wish, inbox, yarn2, test).live(&stop2).map_err(|e| e.to_string())
+            Life::new(wish, inbox, yarn2, test).live(&stop2).map_err(|e| e.to_string())
         };
         let thread = std::thread::Builder::new().name("cat".into()).spawn(live).ok();
         Self { orders, stop, has_yarn, thread }
@@ -150,44 +143,33 @@ struct Slow {
     raise: f64,
 }
 
-struct Cat {
-    wish: Wish,
+struct Life {
+    cat: Cat,
     inbox: Receiver<Order>,
     has_yarn: Arc<AtomicBool>,
     test: Test,
-    follower: Follower,
-    powers: Powers,
     rng: Rng,
     ball: Option<Ball>,
     slow: Slow,
-    typing: bool,
     last_input: u32,
     /// Which pointer Windows shows because of us.
     pointer: String,
-    fade: f64,
     script_time: f64,
-    /// The extras are drawn here, and then handed to the graphics card.
-    page: Option<cat_art::Pixmap>,
 }
 
-impl Cat {
+impl Life {
     fn new(wish: Wish, inbox: Receiver<Order>, has_yarn: Arc<AtomicBool>, test: Test) -> Self {
         Self {
-            wish,
+            cat: Cat::new(wish),
             inbox,
             has_yarn,
             test,
-            follower: Follower::new(seed()),
-            powers: Powers::new(seed()),
             rng: Rng::new(seed()),
             ball: None,
             slow: Slow::default(),
-            typing: false,
             last_input: 0,
             pointer: String::new(),
-            fade: 1.0,
             script_time: 0.0,
-            page: None,
         }
     }
 
@@ -217,7 +199,7 @@ impl Cat {
         self.slow = Slow { scale: desk::scale(at), since: 1.0, ..Slow::default() };
         self.slow.level = self.slow.volume.read();
         let s = self.slow.scale;
-        self.follower.jump(P2::new(f64::from(at.x) / s + 60.0, -f64::from(at.y) / s + 30.0));
+        self.cat.follower.jump(P2::new(f64::from(at.x) / s + 60.0, -f64::from(at.y) / s + 30.0));
 
         // The graphics card can go away at any time: a driver is updated, or a laptop switches to its other one.
         let mut failed = 0;
@@ -250,26 +232,23 @@ impl Cat {
             at = desk::pointer().unwrap_or(at);
             self.look_around(dt, at, screen);
 
-            let was = self.follower.pos;
             let Some(mouse) = self.mouse(dt, at) else { return Ok(()) };
             let left = mouse.left;
             self.step(dt, &mouse);
             self.show(screen)?;
             screen.commit()?;
             if let Some(watch) = &mut self.test.watch {
-                watch(self.script_time, &self.follower);
+                watch(self.script_time, &self.cat.follower);
             }
             self.roll(dt, at, left);
 
-            // Napping costs next to nothing: the fewer things happen, the longer it waits.
-            let (f, act) = (&self.follower, self.follower.anim.act);
-            let moving = f.pos.distance(was) >= 0.05 || self.ball.as_ref().is_some_and(|b| b.yarn.moving());
-            let quiet = f.idle > 1.5 && !moving && act != Act::Play && self.powers.is_empty();
+            let rolling = self.ball.as_ref().is_some_and(|b| b.yarn.moving());
+            let pace = if rolling { Pace::Lively } else { self.cat.pace() };
             if self.test.script.is_some() {
                 std::thread::sleep(Duration::from_millis(8));
-            } else if act == Act::Sleep && f.idle > 45.0 || self.fade < 0.01 {
+            } else if pace == Pace::Asleep {
                 std::thread::sleep(Duration::from_millis(55));
-            } else if quiet {
+            } else if pace == Pace::Quiet {
                 std::thread::sleep(Duration::from_millis(if slow { 40 } else { 26 }));
             } else {
                 asked += 1;
@@ -299,15 +278,10 @@ impl Cat {
     fn orders(&mut self) {
         loop {
             match self.inbox.try_recv() {
-                Ok(Order::Wish(w)) => {
-                    if w.style.id != self.wish.style.id || w.style.hero != self.wish.style.hero {
-                        self.powers.clear();
-                    }
-                    self.wish = *w;
-                }
+                Ok(Order::Wish(w)) => self.cat.wish(*w),
                 Ok(Order::Yarn) => match self.ball.take() {
                     Some(_) => {}
-                    None => self.ball = Ball::toss(&mut self.rng, self.wish.set.look).ok(),
+                    None => self.ball = Ball::toss(&mut self.rng, self.cat.wish.set.look).ok(),
                 },
                 Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
             }
@@ -316,7 +290,7 @@ impl Cat {
     }
 
     fn look_around(&mut self, dt: f64, at: POINT, screen: &mut Screen) {
-        let (s, f, real) = (&mut self.slow, &mut self.follower, self.test.script.is_none());
+        let (s, real) = (&mut self.slow, self.test.script.is_none());
         (s.since, s.raise) = (s.since + dt, s.raise + dt);
         if s.since <= 0.2 {
             return;
@@ -327,8 +301,9 @@ impl Cat {
         let zoom = desk::scale(at);
         if zoom != s.scale {
             // Moved to a screen with another zoom level.
-            f.jump(P2::new(f.pos.x * s.scale / zoom, f.pos.y * s.scale / zoom));
-            self.powers.clear();
+            let (f, k) = (&mut self.cat.follower, s.scale / zoom);
+            f.jump(P2::new(f.pos.x * k, f.pos.y * k));
+            self.cat.forget_trail();
             s.scale = zoom;
         }
         let level = s.volume.read();
@@ -359,9 +334,6 @@ impl Cat {
         let last = desk::last_input();
         let typed = last != self.last_input && heard.events == 0;
         self.last_input = last;
-        if typed && !self.slow.deaf && self.wish.set.hide_typing && self.follower.idle > 0.3 {
-            self.typing = true;
-        }
         if let Some(script) = &mut self.test.script {
             self.script_time += dt;
             return script(self.script_time);
@@ -386,23 +358,15 @@ impl Cat {
     }
 
     fn step(&mut self, dt: f64, mouse: &MouseSample) {
-        let (f, set, s) = (&mut self.follower, &self.wish.set, &mut self.slow);
-        (f.size, f.allow_sleep, f.toy) = (set.size / 100.0, set.naps, set.toy);
-        f.step(dt, mouse);
-        let real = self.test.script.is_none();
-        if let Some(cue) = f.cue.filter(|_| real) {
-            sounds::play(cue, &self.wish);
+        let around = Around { away: self.slow.away, deaf: self.slow.deaf };
+        let (cue, real) = (self.cat.step(dt, mouse, around), self.test.script.is_none());
+        if let Some(cue) = cue.filter(|_| real) {
+            sounds::play(cue, &self.cat.wish);
         }
-        if f.idle < 0.05 || s.deaf || f.calm > 30.0 && f.anim.act == Act::Play {
-            // Long over: come back and play.
-            self.typing = false;
-        }
-        let hidden = self.typing || s.away;
-        self.fade += (if hidden { 0.0 } else { 1.0 } - self.fade) * (1.0 - (-10.0 * dt).exp());
-        self.powers.step(dt, &self.wish.style, &sheets::hero_frame(f, &self.wish.style, f.size, self.fade < 0.5));
 
         // The arrow becomes the dot. Asked again now and then, because Windows reloads its pointers when the theme changes.
-        let dot = set.show_dot && !self.typing;
+        let (set, s) = (&self.cat.wish.set, &mut self.slow);
+        let dot = set.show_dot && !self.cat.typing;
         let want = match () {
             () if !real || !set.hide_pointer || s.away => "own".to_owned(),
             () => format!("{} {}", if dot { "dot" } else { "none" }, s.scale),
@@ -421,51 +385,15 @@ impl Cat {
     }
 
     fn show(&mut self, screen: &mut Screen) -> Result<()> {
-        let (f, s, wish) = (&self.follower, self.slow.scale, &self.wish);
-        let seen = self.fade > 0.01 || self.test.script.is_some();
-        screen.fade(if seen { (self.fade * wish.set.opacity) as f32 } else { 0.0 })?;
+        let (cat, s) = (&mut self.cat, self.slow.scale);
+        let seen = cat.fade > 0.01 || self.test.script.is_some();
+        screen.fade(if seen { (cat.fade * cat.wish.set.opacity) as f32 } else { 0.0 })?;
         if !seen {
             return Ok(());
         }
-        screen.trail(&self.powers.sparks(&wish.style, f.size), s as f32)?;
-
-        let z = s * f.size * f.shrink;
-        let (x, y) = (f.pos.x * s - f64::from(ORIGIN.x) * z, -f.pos.y * s + f64::from(ORIGIN.y) * z);
-        let (left, bottom) = (x.floor(), y.ceil());
-        // The picture keeps its size while the cat makes itself small.
-        let room = |n: f32| (f64::from(n) * s * f.size.max(z / s)).ceil() as i32 + 2;
-        let (w, h) = (room(CANVAS.x), room(CANVAS.y));
-        let at = V2::new(((left - x) / z) as f32, ((y - bottom) / z) as f32);
-        let view = View { area: Area::new(0, 0, w, h), scale: z as f32, at };
-
-        let (style, a) = (&wish.style, &f.anim);
-        let (rig, picture) = (still::rig(a, style), style.animal == Animal::Picture);
-        let extras = picture || effects::active(a);
-        if extras {
-            let fits = self.page.as_ref().is_some_and(|p| (p.width(), p.height()) == (w as u32, h as u32));
-            if !fits {
-                self.page = Some(cat_art::canvas::blank(w as u32, h as u32));
-            }
-            if let Some(page) = &mut self.page {
-                page.fill(cat_art::canvas::NOTHING);
-                let mut c = Canvas::world(page.as_mut(), view.scale, at.x, at.y);
-                let x = Extras { says: &wish.says, code: &wish.code, look: wish.set.look, bones: false };
-                let behind = effects::behind(a);
-                let draw_extras = |c: &mut Canvas<'_>| effects::draw(c, a, &rig, style, &x);
-                if picture && behind {
-                    draw_extras(&mut c);
-                }
-                if picture {
-                    sticker::draw(&mut c, a, style);
-                }
-                if !(picture && behind) {
-                    draw_extras(&mut c);
-                }
-            }
-        }
-        let page = self.page.as_ref().filter(|_| extras);
-        let scene = Scene { rig: (!picture).then_some(&rig), extras: page, extras_behind: effects::behind(a), view };
-        screen.cat(&scene, (left as i32, bottom as i32 - h))
+        screen.trail(&cat.trail(), s as f32)?;
+        let (place, rig) = (cat.place(s), cat.rig());
+        screen.cat(&cat.picture(&rig, &place.view), &place)
     }
 
     /// Lets the ball of yarn roll.
@@ -475,7 +403,7 @@ impl Cat {
             self.ball = None;
         }
         if let Some(b) = &mut self.ball {
-            b.step(dt, at, held, grab, self.wish.set.look);
+            b.step(dt, at, held, grab, self.cat.wish.set.look);
         }
     }
 }

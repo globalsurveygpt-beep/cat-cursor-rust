@@ -4,19 +4,27 @@
 
 use std::process::ExitCode;
 
+#[cfg(any(windows, target_os = "macos"))]
+mod cat;
+#[cfg(any(windows, target_os = "macos"))]
+mod checks;
 mod link;
+#[cfg(target_os = "macos")]
+mod mac;
 #[cfg(not(any(windows, target_os = "macos")))]
 mod none;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod painter;
 mod sounds;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod window;
 #[cfg(windows)]
 mod windows;
 
 use cat_ui::model;
 
+#[cfg(target_os = "macos")]
+use mac as system;
 #[cfg(not(any(windows, target_os = "macos")))]
 use none as system;
 #[cfg(windows)]

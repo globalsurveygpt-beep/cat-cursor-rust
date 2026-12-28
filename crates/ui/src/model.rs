@@ -15,6 +15,9 @@ pub const PLATFORM: Platform = if cfg!(target_os = "macos") { Platform::Mac } el
 /// How long after the last change everything is written down.
 pub const SAVE_AFTER: std::time::Duration = std::time::Duration::from_millis(400);
 
+/// Where the languages are that people have added. The older apps gave the folder these names.
+const LANGUAGES: &str = if cfg!(target_os = "macos") { "Languages" } else { "languages" };
+
 /// What the cat on the screen needs to know.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wish {
@@ -77,7 +80,7 @@ impl Model {
     /// Looks for languages that people have added.
     pub fn read_languages(&mut self) {
         self.lang = Languages::new(PLATFORM);
-        let files = fs::read_dir(self.folder.join("languages")).into_iter().flatten().flatten();
+        let files = fs::read_dir(self.folder.join(LANGUAGES)).into_iter().flatten().flatten();
         let mut files: Vec<_> =
             files.map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
         files.sort();
@@ -183,7 +186,7 @@ impl Model {
         let json = String::from_utf8_lossy(&json).into_owned();
         Ok(match self.lang.add(&json) {
             Ok((id, name)) => {
-                let folder = self.folder.join("languages");
+                let folder = self.folder.join(LANGUAGES);
                 fs::create_dir_all(&folder)?;
                 write(&folder.join(name), &json)?;
                 self.use_language(&id);
@@ -198,7 +201,7 @@ impl Model {
     pub fn remove_language(&mut self) -> std::io::Result<()> {
         let id = self.lang.now().id.clone();
         if let Some(name) = id.strip_prefix("added/") {
-            let file = self.folder.join("languages").join(name);
+            let file = self.folder.join(LANGUAGES).join(name);
             fs::rename(&file, file.with_extension("json.removed"))?;
             self.lang.remove(&id);
             self.use_language("");
@@ -294,9 +297,9 @@ mod tests {
     #[test]
     fn damaged_styles_are_kept_aside() {
         let folder = fresh("damaged");
-        fs::create_dir_all(folder.join("languages")).unwrap();
+        fs::create_dir_all(folder.join(LANGUAGES)).unwrap();
         fs::write(folder.join("styles.json"), "[{").unwrap();
-        fs::write(folder.join("languages/broken.json"), "{").unwrap();
+        fs::write(folder.join(LANGUAGES).join("broken.json"), "{").unwrap();
         let m = Model::load(&folder, vec![]);
         assert_eq!((m.library.custom.len(), m.library.current().id.as_str()), (0, "midnight"));
         let kept = fs::read_dir(&folder).unwrap().flatten();

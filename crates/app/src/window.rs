@@ -16,7 +16,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::window::{Icon, Theme, Window, WindowId};
+use winit::window::{Theme, Window, WindowId};
 
 use crate::link::Say;
 use crate::model::{self, Model, PLATFORM};
@@ -27,6 +27,9 @@ pub enum Wake {
     Said(Say),
     /// The other half is gone.
     Alone,
+    /// Something was picked in the menu bar of a Mac.
+    #[cfg(target_os = "macos")]
+    Bar(system::Bar),
     Access(accesskit_winit::Event),
 }
 impl From<accesskit_winit::Event> for Wake {
@@ -57,6 +60,8 @@ struct App {
     icon: String,
     icon_due: Option<Instant>,
     focused: bool,
+    /// Nothing of the window can be seen.
+    covered: bool,
     lost: u32,
     failed: bool,
 }
@@ -118,10 +123,11 @@ impl App {
             how = how.with_position(PhysicalPosition::new(left, top));
         }
         let least = LogicalSize::new(f64::from(LEAST.x), f64::from(LEAST.y).min(size.height));
-        let window =
-            on.create_window(how.with_inner_size(size).with_min_inner_size(least)).map_err(|e| e.to_string())?;
+        let how = system::dressed(how.with_inner_size(size).with_min_inner_size(least));
+        let window = on.create_window(how).map_err(|e| e.to_string())?;
         self.pane = Some(Pane::new(on, Arc::new(window), self.proxy.clone())?);
         self.draw_icon();
+        self.follow_language();
         // Drawn once before it is seen, so that it never flashes white.
         self.paint(on);
         if let Some(p) = &self.pane {
@@ -133,7 +139,7 @@ impl App {
 
     fn paint(&mut self, on: &ActiveEventLoop) {
         let Some(p) = &mut self.pane else { return };
-        if p.window.is_minimized() == Some(true) {
+        if self.covered || p.window.is_minimized() == Some(true) {
             return on.set_control_flow(ControlFlow::Wait);
         }
         match p.paint(on, &mut self.studio, &mut self.model) {
@@ -154,6 +160,7 @@ impl App {
             let (settings, styles) = self.model.state();
             say(&Say::State { settings, styles });
             self.icon_due = Some(Instant::now() + Duration::from_millis(300));
+            self.follow_language();
         }
         if self.icon_due.is_some_and(|t| t <= Instant::now()) {
             self.draw_icon();
@@ -186,17 +193,18 @@ impl App {
         on.exit();
     }
 
+    /// What the system draws in our name has the colour and the language of the window.
+    fn follow_language(&self) {
+        if let Some(p) = &self.pane {
+            system::dress(&p.window, &self.model, &self.proxy);
+        }
+    }
     fn draw_icon(&mut self) {
         self.icon_due = None;
         let (s, look) = (self.model.library.current(), self.model.set.look);
         let now = format!("{look:?} {}", cat_ui::kit::looks(s));
         let Some(p) = self.pane.as_ref().filter(|_| now != self.icon) else { return };
-        system::window_icon(&p.window, |px| {
-            let art = still::app_icon(s, px, look, PLATFORM);
-            let plain =
-                art.pixels().iter().map(|c| c.demultiply()).flat_map(|c| [c.red(), c.green(), c.blue(), c.alpha()]);
-            Icon::from_rgba(plain.collect(), px, px).ok()
-        });
+        system::window_icon(&p.window, |px| still::app_icon(s, px, look, PLATFORM));
         self.icon = now;
     }
 
@@ -300,6 +308,10 @@ impl ApplicationHandler<Wake> for App {
             WindowEvent::CloseRequested => on.exit(),
             WindowEvent::RedrawRequested => return self.paint(on),
             WindowEvent::Focused(now) => self.focused = now,
+            WindowEvent::Occluded(now) => {
+                self.covered = now;
+                p.window.request_redraw();
+            }
             _ => {}
         }
         if asked {
@@ -319,6 +331,14 @@ impl ApplicationHandler<Wake> for App {
                 self.model.accept(&settings, &styles);
                 self.model.news();
                 self.icon_due = Some(Instant::now());
+                system::dress(&p.window, &self.model, &self.proxy);
+            }
+            #[cfg(target_os = "macos")]
+            Wake::Bar(system::Bar::Quit) => say(&Say::Quit),
+            #[cfg(target_os = "macos")]
+            Wake::Bar(system::Bar::Edit(what)) => {
+                let all: Vec<_> = what.events(|| p.state.clipboard_text());
+                p.state.egui_input_mut().events.extend(all);
             }
             Wake::Said(_) => {}
             Wake::Access(e) => match e.window_event {
@@ -333,7 +353,9 @@ impl ApplicationHandler<Wake> for App {
 
 pub fn run() -> ExitCode {
     std::panic::set_hook(Box::new(|what| model::note(&what.to_string())));
-    let events = match EventLoop::<Wake>::with_user_event().build() {
+    let mut builder = EventLoop::<Wake>::with_user_event();
+    system::prepare(&mut builder);
+    let events = match builder.build() {
         Ok(e) => e,
         Err(e) => {
             model::note(&e.to_string());
@@ -353,7 +375,18 @@ pub fn run() -> ExitCode {
     let mut studio = Studio::new(&model);
     (studio.kit.calm, studio.at_login) = (system::calm(), system::at_login());
     let (proxy, icon) = (events.create_proxy(), String::new());
-    let mut app = App { model, studio, pane: None, proxy, icon, icon_due: None, focused: true, lost: 0, failed: false };
+    let mut app = App {
+        model,
+        studio,
+        pane: None,
+        proxy,
+        icon,
+        icon_due: None,
+        focused: true,
+        covered: false,
+        lost: 0,
+        failed: false,
+    };
     if let Err(e) = events.run_app(&mut app) {
         model::note(&e.to_string());
         return ExitCode::FAILURE;

@@ -10,6 +10,15 @@ rm -rf dist; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 for arch in aarch64 x86_64; do cargo build --release --locked -p cat-cursor --target $arch-apple-darwin; done
 lipo -create target/{aarch64,x86_64}-apple-darwin/release/cat-cursor -output "$APP/Contents/MacOS/CatCursor"
 
+# Every size of the icon that macOS asks for, out of the large one.
+ICONS=$(mktemp -d)/Cat.iconset; mkdir "$ICONS"
+for s in 16 32 128 256 512; do
+  sips -z $s $s packaging/icon.png --out "$ICONS/icon_${s}x$s.png" >/dev/null
+  sips -z $((s * 2)) $((s * 2)) packaging/icon.png --out "$ICONS/icon_${s}x$s@2x.png" >/dev/null
+done
+iconutil -c icns -o "$APP/Contents/Resources/Cat.icns" "$ICONS"
+LANGUAGES=$(for f in Languages/*.json; do echo -n "<string>$(basename "$f" .json)</string>"; done)
+
 # The identifier is the old app's, so its settings can be found again.
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -20,6 +29,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleDisplayName</key><string>Cat Cursor</string>
     <key>CFBundleIdentifier</key><string>local.catcursor</string>
     <key>CFBundleExecutable</key><string>CatCursor</string>
+    <key>CFBundleIconFile</key><string>Cat</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array>$LANGUAGES</array>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
     <key>CFBundleVersion</key><string>$VERSION</string>

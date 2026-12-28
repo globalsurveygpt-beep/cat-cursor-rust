@@ -83,7 +83,8 @@ jobs:
   mac:
     name: Mac
     if: inputs.mac
-    runs-on: macos-15
+    # The ones with Apple's own processors are often all taken. The app is built for both kinds either way.
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -94,6 +95,24 @@ jobs:
       - run: cargo run --locked -p cat-art --example sheets -- shots
       - run: packaging/mac.sh
       - run: '"dist/Cat Cursor.app/Contents/MacOS/CatCursor" --version'
+      - name: Try it on the screen
+        env: { CATCURSOR_DIR: '${{ github.workspace }}/settings' }
+        run: |
+          set +e; app="dist/Cat Cursor.app/Contents/MacOS/CatCursor"
+          "$app" --self-test shots & id=$!
+          ( sleep 120; kill -9 $id 2>/dev/null ) & 
+          wait $id; code=$?
+          cat settings/errors.txt 2>/dev/null; exit $code
+      - name: Start it for real, then kill it
+        env: { CATCURSOR_DIR: '${{ github.workspace }}/settings' }
+        run: |
+          set +e; app="dist/Cat Cursor.app/Contents/MacOS/CatCursor"
+          copies() { pgrep -x CatCursor | wc -l | tr -d ' '; }
+          "$app" & id=$!; sleep 8
+          kill -0 $id || { echo "It closed by itself"; exit 1; }
+          ps -o pid,rss,time,args -p "$(pgrep -x CatCursor | paste -sd, -)"
+          "$app"; sleep 1; echo "copies after opening it twice: $(copies)"
+          kill -9 $id; sleep 2; echo "copies after it was killed: $(copies)"; [ "$(copies)" = 0 ]
       - uses: actions/upload-artifact@v4
         with:
           name: Cat-Cursor-Mac

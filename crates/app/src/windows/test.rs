@@ -20,21 +20,9 @@ use super::desk::{self, Hearing, Reach};
 use super::dib::{Dib, swap};
 use super::overlay::{Overlay, Test};
 use super::pointer::{self, fingerprint};
+use crate::checks::Log;
 use crate::link::{Child, Say};
 use crate::model::Model;
-
-struct Log {
-    text: String,
-    ok: bool,
-}
-impl Log {
-    fn check(&mut self, what: &str, ok: bool, more: impl std::fmt::Display) {
-        let line = format!("{} {what} {more}\n", if ok { "ok  " } else { "FAIL" });
-        print!("{line}");
-        self.text += &line;
-        self.ok &= ok;
-    }
-}
 
 fn wait(ms: u64) {
     std::thread::sleep(Duration::from_millis(ms));
@@ -100,7 +88,9 @@ fn watcher(seen: &Seen) -> super::overlay::Watch {
 
 pub fn run(folder: &Path) -> ExitCode {
     _ = std::fs::create_dir_all(folder);
-    let mut log = Log { text: String::new(), ok: true };
+    let mut log = Log::new();
+    let slow = cat_gpu::Gpu::new().is_ok_and(|g| g.is_slow());
+    log.say("draws with", if slow { "the processor" } else { "a graphics card" });
     let mut m = Model::load(&crate::model::folder(), Vec::new());
     m.set.sounds = false;
     m.select("marmalade");
@@ -110,8 +100,7 @@ pub fn run(folder: &Path) -> ExitCode {
     settings(&mut log, folder);
     login(&mut log);
     pointer::restore(true);
-    _ = std::fs::write(folder.join("screen.txt"), &log.text);
-    if log.ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+    log.end(folder)
 }
 
 /// A made-up mouse, so that every move is seen.
@@ -314,7 +303,8 @@ fn find_window(process: u32) -> Option<HWND> {
             let search = &mut *std::ptr::with_exposed_provenance_mut::<Search>(search.0 as usize);
             let mut owner = 0;
             GetWindowThreadProcessId(w, Some(&mut owner));
-            if owner == search.0 && IsWindowVisible(w).as_bool() {
+            // The window library has a window of its own, which counts as visible but has no name.
+            if owner == search.0 && IsWindowVisible(w).as_bool() && GetWindowTextLengthW(w) > 0 {
                 search.1 = Some(w);
             }
         }

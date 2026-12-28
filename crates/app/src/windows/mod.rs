@@ -28,10 +28,12 @@ use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
+use winit::window::Window;
 
 use crate::link::{Child, Say};
 use crate::model::{self, Model};
 use crate::sounds;
+use crate::window::Wake;
 use overlay::{Overlay, Test};
 use tray::{Pick, TOUCHED, Tray};
 
@@ -153,7 +155,7 @@ impl App {
                     None => {}
                 }
             }
-            Event::Heard => self.listen(waker),
+            Event::Heard => return self.listen(waker),
             Event::CatEnded => {
                 let why = self.cat.take().map_or(Ok(()), Overlay::stop);
                 self.oops(&why.err().unwrap_or_else(|| "the cat's thread stopped".into()));
@@ -213,8 +215,9 @@ impl App {
             Err(e) => self.oops(&e.to_string()),
         }
     }
-    fn listen(&mut self, waker: &Waker) {
-        let Some(c) = &mut self.settings else { return };
+    /// Returns whether to go on.
+    fn listen(&mut self, waker: &Waker) -> bool {
+        let Some(c) = &mut self.settings else { return true };
         let (said, alive) = (c.heard(), c.alive());
         for s in said {
             match s {
@@ -228,12 +231,14 @@ impl App {
                 }
                 Say::Languages => self.model.read_languages(),
                 Say::Sound(act) => sounds::play(act, &self.model.wish()),
+                Say::Quit => return false,
                 Say::Show => {}
             }
         }
         if !alive {
             self.settings = None;
         }
+        true
     }
 
     /// Writes down what went wrong, and says so once.
@@ -268,11 +273,23 @@ pub fn reveal(file: &std::path::Path) {
     _ = std::process::Command::new("explorer.exe").raw_arg(what).spawn();
 }
 /// The icons in the corner of a window and in the taskbar.
-pub fn window_icon(window: &winit::window::Window, icon: impl Fn(u32) -> Option<winit::window::Icon>) {
+pub fn window_icon(window: &Window, art: impl Fn(u32) -> cat_art::Pixmap) {
     use winit::platform::windows::WindowExtWindows as _;
+    let icon = |px| {
+        let art = art(px);
+        let plain = art.pixels().iter().map(|c| c.demultiply());
+        let plain = plain.flat_map(|c| [c.red(), c.green(), c.blue(), c.alpha()]);
+        winit::window::Icon::from_rgba(plain.collect(), px, px).ok()
+    };
     window.set_window_icon(icon(48));
     window.set_taskbar_icon(icon(128));
 }
+/// Windows needs nothing special for the settings.
+pub fn prepare(_: &mut winit::event_loop::EventLoopBuilder<Wake>) {}
+pub fn dressed(w: winit::window::WindowAttributes) -> winit::window::WindowAttributes {
+    w
+}
+pub fn dress(_: &Window, _: &Model, _: &winit::event_loop::EventLoopProxy<Wake>) {}
 
 pub fn message(text: &str) {
     // SAFETY: the text lives until the box is closed.

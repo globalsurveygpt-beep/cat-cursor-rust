@@ -4,6 +4,7 @@
 pub mod fonts;
 pub mod forms;
 pub mod kit;
+pub mod menu;
 pub mod model;
 pub mod paper;
 pub mod pics;

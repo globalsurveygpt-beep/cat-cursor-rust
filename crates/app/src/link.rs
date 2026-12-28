@@ -19,6 +19,8 @@ pub enum Say {
     Sound(Act),
     /// Come to the front.
     Show,
+    /// Close the whole app.
+    Quit,
 }
 
 impl Say {
@@ -28,6 +30,7 @@ impl Say {
             Self::Languages => json!("languages"),
             Self::Sound(act) => json!({ "sound": act.name() }),
             Self::Show => json!("show"),
+            Self::Quit => json!("quit"),
         };
         format!("{v}\n")
     }
@@ -36,6 +39,7 @@ impl Say {
         match v.as_str() {
             Some("languages") => return Some(Self::Languages),
             Some("show") => return Some(Self::Show),
+            Some("quit") => return Some(Self::Quit),
             _ => {}
         }
         if let Some(act) = v.get("sound") {
@@ -109,7 +113,7 @@ mod tests {
     #[test]
     fn messages_arrive_as_they_were_sent() {
         let state = Say::State { settings: r#"{"size":72.0}"#.into(), styles: "[{\"name\":\"Ж\\n\"}]".into() };
-        for s in [state, Say::Languages, Say::Sound(Act::BothPaws), Say::Show] {
+        for s in [state, Say::Languages, Say::Sound(Act::BothPaws), Say::Show, Say::Quit] {
             let line = s.line();
             assert_eq!(line.matches('\n').count(), 1, "one line: {line}");
             assert_eq!(Say::read(&line), Some(s));

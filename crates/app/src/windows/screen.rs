@@ -12,6 +12,8 @@ use windows::Win32::Graphics::Dxgi::Common::{DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Interface, Result, w};
 
+use crate::cat::{Picture, Place};
+
 use super::desk;
 
 /// One picture on the screen.
@@ -33,15 +35,6 @@ pub struct Screen {
     extras: Option<Image>,
     /// Left, top, width and height of the window.
     pub place: [i32; 4],
-}
-
-/// Everything that is drawn at the place of the cat.
-pub struct Scene<'a> {
-    pub rig: Option<&'a cat_core::rig::RigFrame>,
-    /// Drawn on the processor: the extras, or a whole picture character.
-    pub extras: Option<&'a cat_art::Pixmap>,
-    pub extras_behind: bool,
-    pub view: View,
 }
 
 impl Screen {
@@ -95,9 +88,9 @@ impl Screen {
         unsafe { self.fade.SetOpacity2(alpha) }
     }
 
-    /// Draws the cat with its extras. (x, y) is the upper left corner on the screen.
-    pub fn cat(&mut self, s: &Scene<'_>, (x, y): (i32, i32)) -> Result<()> {
-        let (w, h) = (s.view.area.w, s.view.area.h);
+    /// Draws the cat with its extras.
+    pub fn cat(&mut self, s: &Picture<'_>, at: &Place) -> Result<()> {
+        let (view, w, h) = (at.view, at.view.area.w, at.view.area.h);
         let mut mesh = None;
         if let Some(p) = s.extras {
             let size = (p.width(), p.height());
@@ -110,14 +103,14 @@ impl Screen {
         }
         let mut jobs = Vec::with_capacity(2);
         if let Some(rig) = s.rig {
-            jobs.push(Job::Cat { rig, view: s.view });
+            jobs.push(Job::Cat { rig, view });
         }
         if let Some((image, (vertices, indices))) = &mesh {
-            let job = Job::Mesh { image, vertices, indices, clip: s.view.area };
+            let job = Job::Mesh { image, vertices, indices, clip: view.area };
             jobs.insert(if s.extras_behind { 0 } else { jobs.len() }, job);
         }
         self.cat.draw(&self.device, &self.gpu, (w, h), &jobs)?;
-        self.cat.put(x - self.place[0], y - self.place[1])
+        self.cat.put(at.left - self.place[0], at.top - self.place[1])
     }
 
     /// Draws a hero's trail. The world is the screen in points, y up.
