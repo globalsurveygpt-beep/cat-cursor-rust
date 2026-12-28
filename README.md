@@ -1,27 +1,42 @@
-# Cat Cursor
+# Cat Cursor, in Rust
 
 Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fox. Or a bunny.
 
+This is a Rust port of [Cat Cursor](https://github.com/brocketdesign/cat-cursor) by [brocketdesign](https://github.com/brocketdesign), maintained by [globalsurveygpt-beep](https://github.com/globalsurveygpt-beep). It is not the official app.
+
 ![Characters running and talking](docs/demo.gif)
 
-**[Download for Mac](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor.zip)** · macOS 14 or later, Apple Silicon and Intel
+## What this repository does
 
-**[Download for Windows](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor-Windows.zip)** · Windows 10 or 11
+The original is written in Swift for Mac and C# for Windows. We rewrote it as one Rust code base for both, mainly so that it is lighter on slower Windows PCs.
 
-[Watch the video](https://github.com/brocketdesign/cat-cursor/releases/latest/download/cat-cursor-square.mp4)
+| Original, by brocketdesign and contributors | Ours |
+|---|---|
+| The idea of the app and how the cat behaves | The port of all of it to Rust, replacing the Swift and C# code |
+| Characters, heroes, toys and both designs of the settings | Settings in a second process, so they cost nothing while closed |
+| Sounds, pictures and the five languages | Tests that compare moves, bones and powers with the old code's numbers |
+| | Self-tests on real Windows and Mac machines in CI |
 
-## Install on a Mac
+globalsurveygpt-beep sets the direction and maintains this port. The Rust code was written with [Claude Code](https://claude.com/claude-code).
 
-1. Download and open the zip, then drag **Cat Cursor** to your Applications folder.
-2. Open it. macOS blocks it the first time, because the app isn't registered with Apple (that needs a paid developer account).
-3. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
+## Lighter on Windows
 
-## Install on Windows
+Both apps measured on the same GitHub Windows machine, which has no graphics card, so the processor draws everything. 100 % is one processor core.
 
-1. Download the zip, right-click it and choose **Extract All**.
-2. Open **Cat Cursor.exe**. Windows shows a blue warning, because the app isn't signed (that needs a paid certificate). Click **More info > Run anyway**.
+| | C# | Rust |
+|---|---|---|
+| Standing still | 97 % | 28 % |
+| Running after the mouse | 114 % | 82 % |
+| Settings open | 376 % | 167 % |
+| Memory | 72 MB | 30 MB |
 
-There is nothing else to install. The cat's icon sits next to the clock, and Control-Alt-Shift-C turns it on or off. To remove the app, quit it from that icon and delete the file.
+Later runs of the Rust app on other machines gave higher figures: 38 to 43 % standing still, 71 to 103 % running and 179 to 244 % with the settings open. A PC with a graphics card has not been measured.
+
+## Status
+
+There are **no releases yet**. To try the app, [build it yourself](#build-it-yourself). It runs on Windows 10 or 11 and on macOS 14 or later. The Apple Silicon half of the Mac build is not tested, because the test machine is Intel.
+
+The app has an icon next to the clock or in the menu bar, and Control-Alt-Shift-C on Windows turns the cat on or off.
 
 ## Turning it off
 
@@ -50,8 +65,6 @@ Leave the mouse alone for a few seconds and your cat starts to play. Pick its to
 ![Voltpaw, Emberfox, Frostbun, Bouldor, Duskclaw and Novahound](docs/heroes.png)
 
 Move fast or click to see their powers: lightning, fire, ice, earthquakes, shadow smoke and stars. They're at the end of the **Styles** row. You can also give a cape, a hero suit or a power to your own characters.
-
-[Watch them in action](https://www.youtube.com/shorts/15-0VEQwVsY)
 
 ## Your language
 
@@ -91,4 +104,8 @@ GitHub builds the apps when a commit message asks for it: `[windows]`, `[mac]`, 
 
 Until version 1.4 the app was written in Swift and C#. Version 2 opens the settings and styles of those apps.
 
-Inspired by the "Cat cursor" concept by [bitan paul (@bitan_builds)](https://x.com/bitan_builds/status/2136065279038029899). All code and drawings here were made from scratch.
+## Credits and license
+
+Cat Cursor was created by [brocketdesign](https://github.com/brocketdesign/cat-cursor), inspired by the "Cat cursor" concept by [bitan paul (@bitan_builds)](https://x.com/bitan_builds/status/2136065279038029899).
+
+**Neither the original nor this port has a license.** We cannot grant rights to the original code, drawings, sounds or translations, so please do not take this repository as permission to reuse or redistribute them. We have [asked the author for an MIT license](https://github.com/brocketdesign/cat-cursor/issues/78) and are waiting for an answer.
