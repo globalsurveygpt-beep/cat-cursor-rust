@@ -1,0 +1,13 @@
+# [windows] or [mac] in the message of any pushed commit builds that app. main always gets both.
+name: Push
+on:
+  push:
+    branches: ['**']
+permissions:
+  contents: read
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      windows: ${{ github.ref == 'refs/heads/main' || contains(join(github.event.commits.*.message, ' '), '[windows]') || contains(github.event.head_commit.message, '[windows]') }}
+      mac: ${{ github.ref == 'refs/heads/main' || contains(join(github.event.commits.*.message, ' '), '[mac]') || contains(github.event.head_commit.message, '[mac]') }}

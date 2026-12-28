@@ -1,0 +1,24 @@
+# A pull request into main always builds both apps.
+name: Pull request
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with: { windows: true, mac: true }
+  # main's protection waits for this one check. Keep its name, and never use the name in push.yml:
+  # a push without markers skips the builds and would let the pull request through.
+  pr-ok:
+    name: pr-ok
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.build.result }}" = success

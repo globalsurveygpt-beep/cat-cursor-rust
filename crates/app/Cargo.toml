@@ -1,0 +1,9 @@
+[package]
+name = "cat-cursor"
+description = "Your mouse pointer, replaced by a little cat."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

@@ -4,3 +4,7 @@ docs/*.mp4
 windows/bin/
 windows/obj/
 windows/out/
+
+# Rust
+/target/
+/dist/

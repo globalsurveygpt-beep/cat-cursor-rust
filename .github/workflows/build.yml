@@ -1,0 +1,59 @@
+# The builds themselves. push.yml and pull-request.yml decide which ones run.
+name: Build
+on:
+  workflow_call:
+    inputs:
+      windows: { type: boolean, required: true }
+      mac: { type: boolean, required: true }
+permissions:
+  contents: read
+jobs:
+  core:
+    name: Core tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+  windows:
+    name: Windows
+    if: inputs.windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - name: Build
+        shell: pwsh
+        run: |
+          cargo build --release --locked -p cat-cursor
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item dist -ItemType Directory -Force | Out-Null
+          Copy-Item target/release/cat-cursor.exe "dist/Cat Cursor.exe"
+          & "dist/Cat Cursor.exe" --version
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cat-Cursor-Windows
+          path: dist/Cat Cursor.exe
+          if-no-files-found: error
+  mac:
+    name: Mac
+    if: inputs.mac
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: packaging/mac.sh
+      - run: '"dist/Cat Cursor.app/Contents/MacOS/CatCursor" --version'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cat-Cursor-Mac
+          path: dist/Cat-Cursor.zip
+          if-no-files-found: error
