@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::ptr::NonNull;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use cat_art::Pixmap;
@@ -111,8 +112,9 @@ pub struct Overlay {
     news: Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>,
     pub script: Option<Script>,
     script_time: f64,
-    /// How many pictures were drawn, for the tests.
+    /// How many pictures were drawn, and how long that took, for the tests.
     pub drawn: u32,
+    pub busy: Duration,
 }
 
 /// What macOS told us between two pictures.
@@ -168,6 +170,7 @@ impl Overlay {
             script: None,
             script_time: 0.0,
             drawn: 0,
+            busy: Duration::ZERO,
         };
         o.listen();
         o.window.orderFrontRegardless();
@@ -285,6 +288,12 @@ impl Overlay {
 
     /// One picture.
     pub fn frame(&mut self) -> Result<(), String> {
+        let began = Instant::now();
+        let done = self.next();
+        self.busy += began.elapsed();
+        done
+    }
+    fn next(&mut self) -> Result<(), String> {
         let now = self.link.timestamp();
         let dt = if self.before == 0.0 { 1.0 / 60.0 } else { (now - self.before).clamp(0.001, 0.05) };
         (self.before, self.tick, self.drawn) = (now, self.tick.wrapping_add(1), self.drawn + 1);

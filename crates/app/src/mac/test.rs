@@ -146,7 +146,8 @@ fn moves(main: MainThreadMarker, log: &mut Log, folder: &Path) {
         }));
     });
     let (mut seen, mut shots, began) = (HashSet::new(), 0, Instant::now());
-    let first = with(|a| a.cat.as_ref().map_or(0, |c| c.drawn)).unwrap_or_default();
+    let count = || with(|a| a.cat.as_ref().map(|c| (c.drawn, c.busy.as_secs_f64()))).flatten().unwrap_or_default();
+    let first = count();
     live(main, 8.0, || {
         let t = began.elapsed().as_secs_f64();
         let now = with(|a| a.cat.as_ref().map(|c| (c.follower().anim.act, c.number(), c.trail_number()))).flatten();
@@ -161,8 +162,10 @@ fn moves(main: MainThreadMarker, log: &mut Log, folder: &Path) {
             }
         }
     });
-    let n = with(|a| a.cat.as_ref().map_or(0, |c| c.drawn)).unwrap_or_default() - first;
+    let (n, busy) = (count().0 - first.0, count().1 - first.1);
     log.check("the cat runs on screen", n > 120, format!("{n} frames in 8 s"));
+    let most = NSScreen::screens(main).iter().map(|s| s.maximumFramesPerSecond()).max();
+    log.say("the screen can show", format!("{most:?} a second, one takes {:.1} ms", 1e3 * busy / f64::from(n.max(1))));
     for act in [Act::Run, Act::LeftPaw, Act::Roll, Act::Meow, Act::Fall] {
         log.check(&format!("shows {}", act.name()), seen.contains(&act), "");
     }
