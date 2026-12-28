@@ -418,6 +418,25 @@ fn icon(log: &mut Log, folder: &Path) {
     }
     wait(500);
     touch(log, "a click on the icon brings it to the front", "behind");
+
+    // The other button opens the menu, and Escape closes it.
+    // SAFETY: a plain question. This is the class of every menu in Windows.
+    let menu = || unsafe { FindWindowW(w!("#32768"), None).is_ok_and(|w| IsWindowVisible(w).as_bool()) };
+    if let Ok(r) = place() {
+        move_to(((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+        wait(80);
+        mouse(0, 0, 0, MOUSEEVENTF_RIGHTDOWN);
+        wait(60);
+        mouse(0, 0, 0, MOUSEEVENTF_RIGHTUP);
+        log.check("the other button opens the menu", soon(menu), "");
+        wait(300);
+        shot(&folder.join("icon-menu.png"), around(POINT { x: r.left, y: r.top - 150 }, 260));
+        for how in [KEYBD_EVENT_FLAGS(0), KEYEVENTF_KEYUP] {
+            let ki = KEYBDINPUT { wVk: VK_ESCAPE, dwFlags: how, ..Default::default() };
+            send(INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } });
+        }
+        log.check("and Escape closes it", soon(|| !menu()), "");
+    }
     let left = tell(WM_CLOSE, 0);
     // SAFETY: the app's own window. It ends the app.
     _ = unsafe { PostMessageW(Some(owner), WM_CLOSE, WPARAM(0), LPARAM(0)) };

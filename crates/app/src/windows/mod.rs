@@ -89,7 +89,13 @@ impl Waker {
 
 /// Messages of the app's own, invisible window.
 unsafe extern "system" fn hear(window: HWND, message: u32, a: WPARAM, b: LPARAM) -> LRESULT {
-    let push = |e: Event| EVENTS.with_borrow_mut(|l| l.push_back(e));
+    let push = |e: Event| {
+        EVENTS.with_borrow_mut(|l| l.push_back(e));
+        // The taskbar sends its messages instead of posting them. Those come here while `GetMessageW` goes on waiting,
+        // so without another message nobody would look at the list.
+        // SAFETY: our own window, and a message that means nothing.
+        _ = unsafe { PostMessageW(Some(window), WM_NULL, WPARAM(0), LPARAM(0)) };
+    };
     match message {
         TOUCHED => match b.0 as u32 & 0xFFFF {
             NIN_SELECT | NIN_KEYSELECT => push(Event::Open),
