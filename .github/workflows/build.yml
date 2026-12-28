@@ -77,25 +77,40 @@ jobs:
         with:
           name: Pictures-Windows
           path: shots
-  mac:
-    name: Mac
+  mac-tests:
+    name: Mac tests
     if: inputs.mac
     # The ones with Apple's own processors are often all taken. The app is built for both kinds either way.
     runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: mkdir shots
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo run --locked -p cat-art --example sheets -- shots
-      # One run shows everything that is wrong, so a failed test doesn't stop the rest.
+      - name: Show the pictures
+        if: always()
+        shell: bash
+        run: python3 packaging/show.py shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Drawings-Mac
+          path: shots
+  # Next to the tests and not after them, because these computers are slow.
+  mac:
+    name: Mac
+    if: inputs.mac
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: mkdir shots
       - run: packaging/mac.sh
-        if: ${{ !cancelled() }}
       - run: '"dist/Cat Cursor.app/Contents/MacOS/CatCursor" --version'
       - name: Try it on the screen
-        if: ${{ !cancelled() }}
         env: { CATCURSOR_DIR: '${{ github.workspace }}/settings' }
         run: |
           set +e; app="dist/Cat Cursor.app/Contents/MacOS/CatCursor"
@@ -104,6 +119,7 @@ jobs:
           wait $id; code=$?
           cat settings/errors.txt 2>/dev/null; exit $code
       - name: Start it for real, then kill it
+        # One run shows everything that is wrong.
         if: ${{ !cancelled() }}
         env: { CATCURSOR_DIR: '${{ github.workspace }}/settings' }
         run: |

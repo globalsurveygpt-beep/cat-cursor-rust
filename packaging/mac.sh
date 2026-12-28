@@ -7,7 +7,7 @@ VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 APP="dist/Cat Cursor.app"
 rm -rf dist; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-for arch in aarch64 x86_64; do cargo build --release --locked -p cat-cursor --target $arch-apple-darwin; done
+cargo build --release --locked -p cat-cursor --target aarch64-apple-darwin --target x86_64-apple-darwin
 lipo -create target/{aarch64,x86_64}-apple-darwin/release/cat-cursor -output "$APP/Contents/MacOS/CatCursor"
 
 # Every size of the icon that macOS asks for, out of the large one.
