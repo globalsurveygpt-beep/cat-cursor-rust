@@ -100,7 +100,7 @@ You need [Rust](https://rustup.rs). `cargo run --release` builds the app and sta
 
 Your own styles are saved in `%APPDATA%\Cat Cursor` on Windows and in `~/Library/Application Support/Cat Cursor` on a Mac. Set `CATCURSOR_DIR` to try the app with another folder.
 
-GitHub builds the apps when a commit message asks for it: `[windows]`, `[mac]`, or both. Without a marker only the quick checks run. A pull request into `main` always builds both, and so does `main` itself.
+GitHub builds the apps when a commit message asks for it: `[windows]`, `[mac]`, or both. Without a marker only the quick checks run. A pull request into `main` builds both unless it only changes Markdown, and `main` itself always does.
 
 Until version 1.4 the app was written in Swift and C#. Version 2 opens the settings and styles of those apps.
 

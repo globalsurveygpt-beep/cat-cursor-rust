@@ -1,4 +1,4 @@
-# A pull request into main always builds both apps.
+# A pull request into main builds both apps, unless it only changes Markdown.
 name: Pull request
 on:
   pull_request:
@@ -9,9 +9,26 @@ concurrency:
   group: pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.look.outputs.code }}
+    steps:
+      # The checked out commit is the merge, and its first parent is main.
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - id: look
+        run: |
+          files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          echo "$files"
+          if grep -qv '\.md$' <<< "$files"; then echo code=true; else echo code=false; fi >> "$GITHUB_OUTPUT"
   build:
+    needs: changes
     uses: ./.github/workflows/build.yml
-    with: { windows: true, mac: true }
+    with:
+      windows: ${{ needs.changes.outputs.code == 'true' }}
+      mac: ${{ needs.changes.outputs.code == 'true' }}
   # main's protection waits for this one check. Keep its name, and never use the name in push.yml:
   # a push without markers skips the builds and would let the pull request through.
   pr-ok:
