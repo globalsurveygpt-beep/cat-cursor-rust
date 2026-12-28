@@ -44,6 +44,9 @@ impl From<accesskit_winit::Event> for Wake {
 /// screens that show 120 or more pictures a second.
 const LIVELY: Duration = Duration::from_millis(9);
 const CALM: Duration = Duration::from_millis(33);
+/// Without a graphics card the processor draws every picture, and that is hard work. While nobody touches the window,
+/// it makes fewer of them.
+const RARE: Duration = Duration::from_millis(66);
 
 /// Everything that is lost together with the graphics card.
 struct Pane {
@@ -64,6 +67,8 @@ struct App {
     icon: String,
     icon_due: Option<Instant>,
     focused: bool,
+    /// When somebody last did something in the window.
+    touched: Instant,
     /// Nothing of the window can be seen.
     covered: bool,
     lost: u32,
@@ -150,8 +155,12 @@ impl App {
         match p.paint(on, &mut self.studio, &mut self.model) {
             Ok(wait) => {
                 self.lost = 0;
-                // Without a graphics card every picture is hard work.
-                let least = if self.focused && !p.gpu.is_slow() { LIVELY } else { CALM };
+                let used = self.focused && self.touched.elapsed().as_secs() < 2;
+                let least = match (p.gpu.is_slow(), self.focused) {
+                    (true, _) if !used => RARE,
+                    (false, true) => LIVELY,
+                    _ => CALM,
+                };
                 let next = began.checked_add(wait.max(least));
                 on.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
             }
@@ -317,6 +326,7 @@ impl ApplicationHandler<Wake> for App {
             _ => {}
         }
         if asked {
+            self.touched = Instant::now();
             p.window.request_redraw();
         }
     }
@@ -386,6 +396,7 @@ pub fn run() -> ExitCode {
         icon,
         icon_due: None,
         focused: true,
+        touched: Instant::now(),
         covered: false,
         lost: 0,
         failed: false,

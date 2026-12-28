@@ -268,7 +268,7 @@ fn settings(log: &mut Log, folder: &Path) {
         _ => None,
     });
     let last = names.next_back().unwrap_or_default();
-    log.check("an emoji can be typed", last.contains('🐸'), last.chars().take(120).collect::<String>());
+    log.check("an emoji can be typed", last.contains("Midnight🐸"), "");
     shot(&folder.join("settings-typed.png"), inside);
 
     // The last tab, and then its first slider, which is for the size of the cat.

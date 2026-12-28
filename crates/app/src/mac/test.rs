@@ -117,13 +117,15 @@ fn moves(main: MainThreadMarker, log: &mut Log, folder: &Path) {
         a.model.select("voltpaw");
         a.follow();
         let Some(cat) = &mut a.cat else { return };
+        // These happen once, however slow the pictures are.
+        let (mut click, mut volume) = (Some(1), Some(0.8));
         cat.script = Some(Box::new(move |t| {
             let mut m = MouseSample::at(c.x, c.y);
             match t {
                 ..1.5 => m.p = P2::new(c.x + 300.0 * (t * 3.0).cos(), c.y + 160.0 * (t * 3.0).sin()),
-                2.2..2.217 => m.left_clicks = 1,
+                2.2..2.8 => m.left_clicks = click.take().unwrap_or(0),
                 3.0..4.0 => m.scroll = 5.0,
-                4.4..4.417 => m.volume = Some(0.8),
+                4.4..5.0 => m.volume = volume.take(),
                 5.5..7.0 => m.p.x += 160.0 * (t * 25.0).sin(),
                 _ => {}
             }
@@ -227,12 +229,19 @@ fn menu(main: MainThreadMarker, log: &mut Log, folder: &Path) {
 
 fn settings(main: MainThreadMarker, log: &mut Log, folder: &Path) {
     later(Event::Open);
-    live(main, 4.0, || {});
+    let (began, mut size) = (Instant::now(), None);
+    while size.is_none() && began.elapsed().as_secs() < 20 {
+        live(main, 0.1, || {});
+        let id = with(|a| a.settings.as_ref().map(|c| c.id())).flatten();
+        size = id.and_then(window_of);
+    }
+    let took = began.elapsed().as_secs_f64();
+    live(main, 2.0, || {});
     let id = with(|a| a.settings.as_mut().and_then(|c| c.alive().then(|| c.id()))).flatten();
     log.check("the settings open", id.is_some(), "");
     let Some(id) = id else { return };
-    let size = window_of(id);
-    log.check("and have a window", size.is_some_and(|(w, h)| w >= 870.0 && h > 600.0), format!("{size:?}"));
+    let large = size.is_some_and(|(w, h)| w >= 870.0 && h > 600.0);
+    log.check("and have a window", large, format!("{size:?} after {took:.1} s"));
     screen(&folder.join("desktop-settings.png"));
     let app = NSRunningApplication::runningApplicationWithProcessIdentifier(id as i32);
     log.say("in front", app.as_ref().is_some_and(|a| a.isActive()));
